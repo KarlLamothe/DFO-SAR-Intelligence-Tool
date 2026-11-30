@@ -195,10 +195,10 @@ province_selector_ui <- column(
       h4(icon("filter")," Filters", class = "card-title"),
       tags$p(style = "color:#6c757d; font-size:12px;",
              "Filter species records by range."),
-      selectInput("province_taxa", "Taxonomic Group",
-                  choices = taxa_choices,
-                  selected = "All"),
-  selectInput("province_range", "Range", choices = range_choices)))
+      selectInput("province_taxa", "Taxonomic Group",choices = taxa_choices,selected = "All"),
+      selectInput("province_range", "Range", choices = range_choices),
+      selectInput("province_listing", "Listing Status",  choices = listing_choices, selected = "All"),
+      selectInput("province_status", "SARA Status", choices = sara_choices, selected = "All")))
 
 ################################################################################
 # USER INTERFACE (UI)
@@ -718,6 +718,14 @@ server <- function(input, output, session){
     } else if(input$province_taxa != "All"){
       dat <- dat %>%
         filter(taxonomy_display == input$province_taxa)
+    }
+    if(input$province_listing != "All"){
+      dat <- dat %>%
+        filter(listing_status == input$province_listing)
+    }
+    if(input$province_status != "All"){
+      dat <- dat %>%
+        filter(sara_status == input$province_status)
     }
     dat
   })
