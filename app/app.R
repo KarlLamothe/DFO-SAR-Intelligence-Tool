@@ -168,16 +168,71 @@ apply_filters <- function(dat, taxa = "All", listing = "All", status = "All", ra
 get_records <- function(dat, species, taxa = "All", listing = "All", status = "All", range = "All") {
   dat <- dat %>%
     filter(common_name == species)
-  dat <- apply_filters(dat = dat,
-                       taxa = taxa,
-                       listing = listing,
-                       status = status,
-                       range = range)
+  dat <- apply_filters(dat = dat, taxa = taxa, listing = listing, status = status, range = range)
   dat %>%
     arrange(record_name) %>%
     pull(record_name)
 }
 
+update_species_choices <- function(session, input_species, output_species, taxa,
+                                   listing, status, range) {
+  species_choices <- apply_filters(dat = species_master_app, taxa = taxa,
+                                   listing = listing, status = status, range = range)
+  choices <- sort(unique(species_choices$common_name))
+  selected_species <- if(
+    !is.null(input_species) &&
+    input_species %in% choices
+  ) {
+    input_species
+  } else if(length(choices) > 0) {
+    choices[1]
+  } else {
+    character(0)
+  }
+  updateSelectInput(session, output_species, choices = choices, selected = selected_species)
+}
+
+update_range_choices <- function(session, output_range, current_range, taxa,
+                                 listing, status) {
+  dat <- apply_filters(dat = species_master_app, taxa = taxa, 
+                       listing = listing, status = status)
+  ranges <- c("All", sort(unique(unlist(
+    strsplit(paste(dat$range_text, collapse = "; "), "; ")))))
+  selected_range <- if(!is.null(current_range) && current_range %in% ranges) {
+    current_range
+  } else {
+    "All"
+  }
+  updateSelectInput(session, output_range, choices = ranges, selected = selected_range)
+}
+
+update_status_choices <- function(session, output_status, current_status, taxa, listing) {
+  dat <- apply_filters(dat = species_master_app, taxa = taxa, listing = listing)
+  statuses <- c("All", sara_status_levels[sara_status_levels %in% unique(dat$sara_status)])
+  selected_status <- if(!is.null(current_status) && current_status %in% statuses) {
+    current_status
+  } else {
+    "All"
+  }
+  updateSelectInput(session, output_status, choices = statuses, selected = selected_status)
+}
+
+update_record_choices <- function(session, current_record, output_record, species,
+                                  taxa, listing, status, range) {
+  records <- get_records(dat = species_master_app,
+                         species = species,
+                         taxa = taxa, listing = listing,
+                         status = status, range = range)
+  selected_record <- if(
+    !is.null(current_record) && current_record %in% records) {
+    current_record
+  } else if(length(records) > 0) {
+    records[1]
+  } else {
+    character(0)
+  }
+  updateSelectInput(session, output_record, choices = records, selected = selected_record)
+}
 ################################################################################
 # REUSABLE UI COMPONENTS
 # Several tabs use similar filtering controls:SARA Status, Range (Province),
@@ -186,7 +241,6 @@ get_records <- function(dat, species, taxa = "All", listing = "All", status = "A
 # defined once and inserted into tab layouts as needed.
 # Each object below creates a left-side filter panel used within a specific tab.
 ################################################################################
-
 ################################################################################
 # SPECIES INFORMATION FILTER PANEL
 ################################################################################
@@ -842,70 +896,31 @@ server <- function(input, output, session){
   ##############################################################################
   # dynamic range selector
   observe({
-    req(input$taxa)
-    dat <- species_master_app
-    if(input$listing_filter != "All"){
-      dat <- dat %>%
-        filter(listing_status == input$listing_filter)
-    }
-    if(input$taxa == "Molluscs"){
-      dat <- dat %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa != "All"){
-      dat <- dat %>%
-        filter(taxonomy_display == input$taxa)
-    }
-    if(!is.null(input$status) && input$status != "All"){
-      dat <- dat %>%
-        filter(sara_status == input$status)
-    }
-    ranges <- c("All", sort(unique(
-      unlist(strsplit( paste(dat$range_text, collapse = "; "), "; ")))))
-    updateSelectInput(session,"range", choices = ranges,
-                      selected = if(!is.null(input$range) &&
-                                    input$range %in% ranges) 
-                        input$range else "All")
+    update_range_choices(
+      session = session,
+      output_range = "range",
+      current_range = input$range,
+      taxa = input$taxa,
+      listing = input$listing_filter,
+      status = input$status)
   })
   
   # dynamic status
   observe({
-    req(input$taxa)
-    dat <- species_master_app
-    if(input$listing_filter != "All"){
-      dat <- dat %>%
-        filter(listing_status == input$listing_filter)
-    }
-    if(input$taxa == "Molluscs"){
-      dat <- dat %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa != "All"){
-      dat <- dat %>%
-        filter(taxonomy_display == input$taxa)
-    }
-    updateSelectInput(session, "status",
-                      choices = c("All", sara_status_levels[
-                          sara_status_levels %in% unique(dat$sara_status)]))
+    update_status_choices(
+      session = session,
+      output_status = "status",
+      current_status = input$status,
+      taxa = input$taxa,
+      listing = input$listing_filter)
   })
   
   # species selector
   observe({
-    species_choices <- apply_filters(dat = species_master_app,
-                                     taxa = input$taxa,
-                                     listing = input$listing_filter,
-                                     status = input$status,
-                                     range = input$range)
-    choices <- sort(unique(species_choices$common_name))
-    selected_species <- if(
-      !is.null(input$species) &&
-      input$species %in% choices) {
-      input$species
-    } else if(length(choices) > 0) {
-      choices[1]
-    } else {
-      character(0)
-    }
-    updateSelectInput(session, "species", choices = choices, selected = selected_species)
-    
+    update_species_choices(session = session, input_species = input$species,
+                           output_species = "species", taxa = input$taxa,
+                           listing = input$listing_filter, status = input$status,
+                           range = input$range)
   })
 
   ##############################################################################
@@ -919,76 +934,36 @@ server <- function(input, output, session){
   ##############################################################################
   # dynamic document range selector
   observe({
-    req(input$taxa_docs)
-    dat <- species_master_app
-    if(input$listing_filter_docs != "All"){
-      dat <- dat %>%
-        filter(listing_status == input$listing_filter_docs)
-    }
-    if(input$taxa_docs == "Molluscs"){
-      dat <- dat %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa_docs != "All"){
-      dat <- dat %>%
-        filter(taxonomy_display == input$taxa_docs)
-    }
-    if(!is.null(input$status_docs) &&
-       input$status_docs != "All"){
-      dat <- dat %>%
-        filter(sara_status == input$status_docs)
-    }
-    ranges <- c("All", sort(unique(unlist(
-      strsplit(paste(dat$range_text, collapse = "; "), "; ")))))
-    updateSelectInput(session, "range_docs", choices = ranges)
+    update_range_choices(
+      session = session,
+      output_range = "range_docs",
+      current_range = input$range_docs,
+      taxa = input$taxa_docs,
+      listing = input$listing_filter_docs,
+      status = input$status_docs)
   })
   
   # dynamic document status selector
   observe({
-    req(input$taxa_docs)
-    dat <- species_master_app
-    if(input$listing_filter_docs != "All"){
-      dat <- dat %>%
-        filter(listing_status == input$listing_filter_docs)
-    }
-    
-    if(input$taxa_docs == "Molluscs"){
-      dat <- dat %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa_docs != "All"){
-      dat <- dat %>%
-        filter(taxonomy_display == input$taxa_docs)
-    }
-    statuses <- c("All", sara_status_levels[
-        sara_status_levels %in% unique(dat$sara_status)])
-    updateSelectInput(session, "status_docs",
-                      choices = statuses,
-                      selected = if(
-        !is.null(input$status_docs) &&
-        input$status_docs %in% statuses) input$status_docs else "All")
+    update_status_choices(
+      session = session,
+      output_status = "status_docs",
+      current_status = input$status_docs,
+      taxa = input$taxa_docs,
+      listing = input$listing_filter_docs)
   })
+  
   
   # document species selector 
   observe({
-    species_choices <- apply_filters(
-      dat = species_master_app,
+    update_species_choices(
+      session = session,
+      input_species = input$species_docs,
+      output_species = "species_docs",
       taxa = input$taxa_docs,
       listing = input$listing_filter_docs,
       status = input$status_docs,
-      range = input$range_docs
-    )
-    choices <- sort(unique(species_choices$common_name))
-
-    selected_species <- if(
-      !is.null(input$species_docs) &&
-      input$species_docs %in% choices
-    ) {
-      input$species_docs
-    } else if(length(choices) > 0) {
-      choices[1]
-    } else {
-      character(0)
-    }
-    updateSelectInput(session, "species_docs",choices = choices, selected = selected_species)
+      range = input$range_docs)
   })
   
   ##############################################################################
@@ -1006,55 +981,31 @@ server <- function(input, output, session){
   #
   # while preserving valid selections whenever possible.
   ##############################################################################
-  
   # CSAS species selector
   observe({
-    species_choices <- apply_filters(
-      dat = species_master_app,
+    update_species_choices(
+      session = session,
+      input_species = input$species_csas,
+      output_species = "species_csas",
       taxa = input$taxa_csas,
       listing = input$listing_filter_csas,
       status = input$status_csas,
       range = input$range_csas)
-    choices <- sort(unique(species_choices$common_name))
-    selected_species <- if(!is.null(input$species_csas) && input$species_csas %in% choices){
-      input$species_csas
-    } else if(length(choices) > 0){
-      choices[1]
-    } else {
-      character(0)
-    }
-    updateSelectInput(session,  "species_csas", choices = choices, selected = selected_species)
   })
   
   # CSAS DU selector
-  observeEvent(c(input$species_csas, input$status_csas,
-                 input$range_csas, input$taxa_csas, input$listing_filter_csas),
-    {
-      req(input$species_csas)
-      records <- get_records(dat = species_master_app,
+  observeEvent(
+    c(input$species_csas,input$status_csas, input$range_csas,
+      input$taxa_csas, input$listing_filter_csas),{
+      update_record_choices(
+        session = session,
+        current_record = input$record_csas,
+        output_record = "record_csas",
         species = input$species_csas,
         taxa = input$taxa_csas,
         listing = input$listing_filter_csas,
         status = input$status_csas,
         range = input$range_csas)
-
-      selected_record <- if(
-        !is.null(input$record_csas) &&
-        input$record_csas %in% records
-      ){
-        input$record_csas
-      } else if(length(records) > 0){
-        records[1]
-      } else {
-        character(0)
-      }
-      
-      updateSelectInput(
-        session,
-        "record_csas",
-        choices = records,
-        selected = selected_record
-      )
     })
   
   ##############################################################################
@@ -1067,55 +1018,31 @@ server <- function(input, output, session){
   ##############################################################################
   # Science species selector
   observe({
-    species_choices <- apply_filters(
-      dat = species_master_app,
+    update_species_choices(
+      session = session,
+      input_species = input$species_science,
+      output_species = "species_science",
       taxa = input$taxa_science,
       listing = input$listing_filter_science,
       status = input$status_science,
       range = input$range_science
     )
-    choices <- sort(unique(species_choices$common_name))
-    selected_species <- if(!is.null(input$species_science) && input$species_science %in% choices){
-      input$species_science
-    } else if(length(choices) > 0){
-      choices[1]
-    } else {
-      character(0)
-    }
-    updateSelectInput(session,  "species_science", choices = choices, selected = selected_species)
   })
   
   # science DU selector
-  observeEvent(c(input$species_science, input$status_science,
-                 input$range_science, input$taxa_science, input$listing_filter_science),
-               {
-                 req(input$species_science)
-                 records <- get_records(
-                   dat = species_master_app,
-                   species = input$species_science,
-                   taxa = input$taxa_science,
-                   listing = input$listing_filter_science,
-                   status = input$status_science,
-                   range = input$range_science)
-
-                 selected_record <- if(
-                   !is.null(input$record_science) &&
-                   input$record_science %in% records
-                 ){
-                   input$record_science
-                 } else if(length(records) > 0){
-                   records[1]
-                 } else {
-                   character(0)
-                 }
-                 
-                 updateSelectInput(
-                   session,
-                   "record_science",
-                   choices = records,
-                   selected = selected_record
-                 )
-               })
+  observeEvent(
+    c(input$species_science, input$status_science, input$range_science,
+      input$taxa_science, input$listing_filter_science),{
+      update_record_choices(
+        session = session,
+        current_record = input$record_science,
+        output_record = "record_science",
+        species = input$species_science,
+        taxa = input$taxa_science,
+        listing = input$listing_filter_science,
+        status = input$status_science,
+        range = input$range_science)
+    })
   
   ##############################################################################
   # SPECIES INFORMATION DU SELECTOR
@@ -1127,22 +1054,15 @@ server <- function(input, output, session){
   ##############################################################################
   observe({
     req(input$species)
-    records <- get_records(dat = species_master_app,
-                           species = input$species,
-                           taxa = input$taxa,
-                           listing = input$listing_filter,
-                           status = input$status,
-                           range = input$range)
-    selected_record <- if(
-      !is.null(input$record) &&
-      input$record %in% records){
-      input$record
-    } else if(length(records) > 0){
-      records[1]
-    } else {
-      character(0)
-    }
-    updateSelectInput(session, "record", choices = records, selected = selected_record)
+    update_record_choices(
+      session = session,
+      current_record = input$record,
+      output_record = "record",
+      species = input$species,
+      taxa = input$taxa,
+      listing = input$listing_filter,
+      status = input$status,
+      range = input$range)
   })
 
   ##############################################################################
@@ -1154,29 +1074,18 @@ server <- function(input, output, session){
   # Existing selections are preserved whenever they remain valid.
   ##############################################################################
   observeEvent(
-    c(input$species_docs, input$status_docs, input$range_docs, input$taxa_docs,
-      input$listing_filter_docs),{
-      records <- get_records(dat = species_master_app, species = input$species_docs,
-      taxa = input$taxa_docs, listing = input$listing_filter_docs,status = input$status_docs,
-      range = input$range_docs)
-
-      selected_record <- if(
-        !is.null(input$record_docs) &&
-        input$record_docs %in% records
-      ){
-        input$record_docs
-      } else if(length(records) > 0){
-        records[1]
-      } else {
-        character(0)
-      }
-      
-      updateSelectInput(
-        session,
-        "record_docs",
-        choices = records,
-        selected = selected_record
-      )})
+    c(input$species_docs, input$status_docs, input$range_docs, 
+      input$taxa_docs, input$listing_filter_docs),{
+      update_record_choices(
+        session = session,
+        current_record = input$record_docs,
+        output_record = "record_docs",
+        species = input$species_docs,
+        taxa = input$taxa_docs,
+        listing = input$listing_filter_docs,
+        status = input$status_docs,
+        range = input$range_docs)
+    })
   
   ##############################################################################
   # SPECIES INFORMATION OUTPUTS
