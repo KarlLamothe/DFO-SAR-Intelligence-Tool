@@ -1,6 +1,6 @@
 # Canadian Species at Risk Explorer 
 
-### Version 3.4
+### Version 4.0
 
 Canadian Species at Risk Explorer provides an interactive interface for exploring species profiles, registry documents, and scientific publications associated with species at risk in Canada.
 
