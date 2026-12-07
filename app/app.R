@@ -1,26 +1,6 @@
 ################################################################################
 # Canadian Species at Risk Explorer
-#
-# Purpose:
-# Interactive Shiny application for exploring Schedule 1 species listed under
-# the Species at Risk Act (SARA). The application integrates:
-#   • Species profile information
-#   • Recovery planning documents
-#   • Registry summaries
-#
-# Primary data source:
-# Species at Risk Public Registry
-# Additional publication sources:
-#   • Canadian Science Advisory Secretariat (CSAS)
-#   • Fisheries and Oceans Canada Science Publications
-#   • Canadian Wildlife Service Publication Series
-#
-# The application integrates registry information with
-# species-linked scientific publications to support
-# species-at-risk research, recovery planning, and
-# status assessment activities.
 ################################################################################
-
 library(shiny)
 library(dplyr)
 library(DT)
@@ -39,7 +19,6 @@ library(bslib)
 # species_documents:
 #   Recovery planning and registry documents associated with each DU.
 ################################################################################
-
 species_data        <- readRDS("data/species_master.rds")
 species_master      <- species_data$data
 scrape_date         <- species_data$scrape_date
@@ -53,7 +32,6 @@ other_species_links <- readRDS("data/all_species_links.rds")
 ################################################################################
 # APPLICATION DATASETS
 ################################################################################
-
 target_status <- c("Endangered", "Threatened", "Extirpated", "Special Concern")
 
 species_master_app <- species_master %>%
@@ -72,7 +50,6 @@ species_master_app <- species_master %>%
 # Local species images are stored in: www/images/
 # Image filenames follow: "Atlantic Whitefish" -> "atlantic_whitefish.jpg"
 ################################################################################
-
 species_master_app <- species_master_app %>%
   mutate(image_file = paste0(common_name %>%
                                tolower() %>%
@@ -81,7 +58,6 @@ species_master_app <- species_master_app %>%
 ################################################################################
 # CSAS and SCIENCE SPECIES LOOKUP
 ################################################################################
-
 csas_species_links <- csas_species_links %>%
   left_join(species_master %>%
               select(species_id = id,
@@ -92,7 +68,6 @@ csas_species_links <- csas_species_links %>%
 ################################################################################
 # RANGE, SARA STATUS, PANEL STYLE FILTER OPTIONS
 ################################################################################
-
 range_choices <- c("All", sort(unique(
   unlist(strsplit(paste(species_master_app$range_text,
                         collapse = "; "),"; ")))))
@@ -132,7 +107,7 @@ summary_card <- function(value, label, bg, border){
 }
 
 ################################################################################
-# HELPER
+# HELPERS
 ################################################################################
 apply_filters <- function(dat, taxa = "All", listing = "All", status = "All", range = "All") {
   if (listing != "All") {
@@ -229,9 +204,8 @@ update_record_choices <- function(session, current_record, output_record, specie
 ################################################################################
 # REUSABLE UI COMPONENTS
 # Several tabs use similar filtering controls:SARA Status, Range (Province),
-# Species, Designatable Unit (DU)
-# To avoid duplicating UI code throughout the application, filter panels are
-# defined once and inserted into tab layouts as needed.
+# Species, Designatable Unit (DU). To avoid duplicating UI code throughout the 
+# application, filter panels are defined once and inserted into tab layouts as needed.
 # Each object below creates a left-side filter panel used within a specific tab.
 ################################################################################
 # SPECIES INFORMATION FILTER PANEL
@@ -288,12 +262,10 @@ province_selector_ui <- column(
 ################################################################################
 ################################################################################
 # USER INTERFACE (UI)
-################################################################################
-################################################################################
 # The application is organized into four major tabs: Dashboard, Species 
 # Information, Species Documents, Province Summary
 ################################################################################
-
+################################################################################
 ui <- fluidPage(
   #application theme
   tags$head(tags$style(HTML("
@@ -1206,7 +1178,6 @@ output$csas_publication_count <- renderText({
 ##############################################################################
 # SCIENCE PUBLICATIONS OUTPUTS
 ##############################################################################
-
 output$science_documents <- renderDT({
   req(species_science_docs())
   species_science_docs() %>%
@@ -1348,7 +1319,6 @@ output$download_science_zip <- downloadHandler(
   filename = function() {
     paste0(gsub("[^A-Za-z0-9]", "_", input$species_science),
            "_science_publications.zip")},
-  
   content = function(file) {
     docs <- species_science_docs() %>%
       filter(!is.na(publication_url))
