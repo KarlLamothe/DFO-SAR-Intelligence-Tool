@@ -233,6 +233,7 @@ update_record_choices <- function(session, current_record, output_record, specie
   }
   updateSelectInput(session, output_record, choices = records, selected = selected_record)
 }
+
 ################################################################################
 # REUSABLE UI COMPONENTS
 # Several tabs use similar filtering controls:SARA Status, Range (Province),
@@ -241,9 +242,8 @@ update_record_choices <- function(session, current_record, output_record, specie
 # defined once and inserted into tab layouts as needed.
 # Each object below creates a left-side filter panel used within a specific tab.
 ################################################################################
-################################################################################
 # SPECIES INFORMATION FILTER PANEL
-################################################################################
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 species_selector_ui <- column(
   width = 2,
   div(class = "threat-card",
@@ -260,9 +260,9 @@ species_selector_ui <- column(
               choices = sort(unique(species_master_app$common_name))),
   selectInput("record","Population / Designatable Unit", choices = NULL)))
 
-################################################################################
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 # SPECIES DOCUMENTS FILTER PANEL
-################################################################################
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 species_documents_selector_ui <- column(
   width = 2,
   div(class = "threat-card",
@@ -279,9 +279,9 @@ species_documents_selector_ui <- column(
     selectInput("species_docs","Species", choices = sort(unique(species_master_app$common_name)) ),
     selectInput("record_docs", "Population / Designatable Unit",choices = NULL)))
 
-################################################################################
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 # PROVINCE SUMMARY FILTER PANEL
-################################################################################
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 province_selector_ui <- column(
   width = 2,
   div(class = "threat-card",
@@ -294,23 +294,17 @@ province_selector_ui <- column(
       selectInput("province_status", "SARA Status", choices = sara_choices, selected = "All")))
 
 ################################################################################
+################################################################################
 # USER INTERFACE (UI)
 ################################################################################
-# The application is organized into six major tabs:
-#
-#   1. Dashboard
-#   2. Species Information
-#   3. Species Documents
-#   4. Province Summary
-#
-# Reusable selector panels defined above are inserted into tab layouts to
-# provide consistent filtering behaviour across the application.
+################################################################################
+# The application is organized into four major tabs: Dashboard, Species 
+# Information, Species Documents, Province Summary
 ################################################################################
 
 ui <- fluidPage(
   #application theme
-  tags$head(
-    tags$style(HTML("
+  tags$head(tags$style(HTML("
       .small-box {
         text-align: center;
       }
@@ -719,16 +713,12 @@ server <- function(input, output, session){
   ##############################################################################
   # These reactives return the currently selected species record from each major
   # tab within the application.
-  #
   # Species Information tab:
   #   input$record
-  #
   # Species Documents tab:
   #   input$record_docs
-  #
   # CSAS Publications tab:
   #   input$record_csas
-  #
   # Each reactive returns a single-row record from species_master_app containing
   # the species metadata associated with the current Designatable Unit (DU).
   ##############################################################################
@@ -764,11 +754,8 @@ server <- function(input, output, session){
   # CSAS DOCUMENTS REACTIVES
   ##############################################################################
   # Retrieve CSAS publications associated with the currently selected species.
-  #
-  # Important:
-  # CSAS publications are linked at the species level rather than the
+  # Note: CSAS publications are linked at the species level rather than the
   # Designatable Unit (DU) level.
-  #
   # Workflow:
   #   1. Determine the scientific name associated with the selected DU.
   #   2. Find matching CSAS publication links.
@@ -793,7 +780,6 @@ server <- function(input, output, session){
   # SCIENCE DOCUMENTS REACTIVES
   ##############################################################################
   # Retrieve Science publications associated with the currently selected species.
-  #
   # Workflow:
   #   1. Determine the scientific name associated with the selected DU.
   #   2. Find matching Science publication links.
@@ -816,13 +802,11 @@ server <- function(input, output, session){
   # SPECIES PROFILE REACTIVE
   ##############################################################################
   # Retrieves profile text for the currently selected Designatable Unit (DU).
-  #
   # Some DUs lack profile text despite the species profile existing.
   # In these cases:
   #   1. Attempt DU-level matching first.
   #   2. If no profile text exists, fall back to another profile record from the
   #      same common name that contains descriptive information.
-  #
   # This helps avoid empty Species Information pages when Registry profile text
   # is incomplete at the DU level.
   ##############################################################################
@@ -864,9 +848,7 @@ server <- function(input, output, session){
   ##############################################################################
   # Filter controls are dependent on one another and must be updated dynamically
   # as the user narrows the available species records.
-  #
   # Across the Species Information, Species Documents, and CSAS tabs:
-  #
   #   Taxonomic Group
   #        ↓
   #   Listing Status
@@ -878,20 +860,14 @@ server <- function(input, output, session){
   #   Species
   #        ↓
   #   Designatable Unit (DU)
-  #
   # These observers ensure that available selections remain valid as upstream
   # filters change.
-  ##############################################################################
   ##############################################################################
   # SPECIES INFORMATION FILTERS
   ##############################################################################
   # Dynamic filters used by the Species Information tab.
-  #
-  # These observers update:
-  #   • Available ranges
-  #   • Available SARA statuses
-  #   • Available species selections
-  #
+  # These observers update: Available ranges, Available SARA statuses,
+  # Available species selections
   # based on the current taxonomic, listing status, and range filters.
   ##############################################################################
   # dynamic range selector
@@ -927,7 +903,6 @@ server <- function(input, output, session){
   # SPECIES DOCUMENT FILTERS
   ##############################################################################
   # Dynamic filters used by the Species Documents tab.
-  #
   # Behaviour mirrors the Species Information tab but uses a separate set of
   # inputs so users can browse documents independently while preserving tab
   # synchronization behaviour.
@@ -970,16 +945,11 @@ server <- function(input, output, session){
   # CSAS PUBLICATION FILTERS
   ##############################################################################
   # Dynamic filters used by the CSAS Publications tab.
-  #
   # Publications are associated with species-level scientific names, but the
   # application preserves Designatable Unit (DU) selection for consistency with
   # other tabs.
-  #
-  # These observers update:
-  #   • Species choices
-  #   • DU choices
-  #
-  # while preserving valid selections whenever possible.
+  # These observers update: Species choices, DU choices while preserving valid 
+  # selections whenever possible.
   ##############################################################################
   # CSAS species selector
   observe({
@@ -1012,9 +982,7 @@ server <- function(input, output, session){
   # Science PUBLICATION FILTERS
   ##############################################################################
   # Dynamic filters used by the Science Publications tab.
-  # These observers update:
-  #   • Species choices
-  #   • DU choices
+  # These observers update Species choices and DU choices
   ##############################################################################
   # Science species selector
   observe({
@@ -1049,8 +1017,6 @@ server <- function(input, output, session){
   ##############################################################################
   # Updates available Designatable Units (DUs) for the currently selected
   # species after all Species Information tab filters have been applied.
-  #
-  # Existing selections are preserved whenever they remain valid.
   ##############################################################################
   observe({
     req(input$species)
@@ -1070,8 +1036,6 @@ server <- function(input, output, session){
   ##############################################################################
   # Updates available Designatable Units (DUs) for the currently selected
   # species within the Species Documents tab.
-  #
-  # Existing selections are preserved whenever they remain valid.
   ##############################################################################
   observeEvent(
     c(input$species_docs, input$status_docs, input$range_docs, 
@@ -1315,7 +1279,6 @@ output$science_publication_count <- renderText({
   paste(nrow(species_science_docs()), "publications found")
 })
 
-
 ##############################################################################
 # PROVINCE SUMMARY OUTPUTS
 ##############################################################################
@@ -1394,8 +1357,7 @@ output$download_document_zip <- downloadHandler(
         downloaded_files <- c(downloaded_files, pdf_file)}
     }
     zip::zipr(zipfile = file, files = downloaded_files)
-  }
-)
+  })
 
 output$download_csas_zip <- downloadHandler(
   filename = function() {
@@ -1416,8 +1378,7 @@ output$download_csas_zip <- downloadHandler(
         downloaded <- c(downloaded, pdf_file)}
     }
     zip::zipr(file, downloaded)
-  }
-)
+  })
 
 output$download_science_zip <- downloadHandler(
   filename = function() {
@@ -1440,7 +1401,6 @@ output$download_science_zip <- downloadHandler(
     }
     zip::zipr(file, downloaded)
   })
-
 }
 
 # run app
