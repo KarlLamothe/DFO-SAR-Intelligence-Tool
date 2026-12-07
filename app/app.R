@@ -140,6 +140,45 @@ summary_card <- function(value, label, bg, border){
 }
 
 ################################################################################
+# HELPER
+################################################################################
+apply_filters <- function(dat, taxa = "All", listing = "All", status = "All", range = "All") {
+  if (listing != "All") {
+    dat <- dat %>%
+      filter(.data$listing_status == .env$listing)
+  }
+  if (status != "All") {
+    dat <- dat %>%
+      filter(.data$sara_status == .env$status)
+  }
+  if (range != "All") {
+    dat <- dat %>%
+      filter(grepl(.env$range, range_text, fixed = TRUE))
+  }
+  if (taxa == "Molluscs") {
+    dat <- dat %>%
+      filter(grepl("^Molluscs", taxonomy_display))
+  } else if (taxa != "All") {
+    dat <- dat %>%
+      filter(.data$taxonomy_display == .env$taxa)
+  }
+  dat
+}
+
+get_records <- function(dat, species, taxa = "All", listing = "All", status = "All", range = "All") {
+  dat <- dat %>%
+    filter(common_name == species)
+  dat <- apply_filters(dat = dat,
+                       taxa = taxa,
+                       listing = listing,
+                       status = status,
+                       range = range)
+  dat %>%
+    arrange(record_name) %>%
+    pull(record_name)
+}
+
+################################################################################
 # REUSABLE UI COMPONENTS
 # Several tabs use similar filtering controls:SARA Status, Range (Province),
 # Species, Designatable Unit (DU)
@@ -567,6 +606,60 @@ ui <- fluidPage(
 ################################################################################
 server <- function(input, output, session){
   
+  sync_input <- function(source_id, target_id){
+    observeEvent(input[[source_id]], {
+      updateSelectInput(session, target_id, selected = input[[source_id]])
+    }, ignoreInit = TRUE)
+  }
+  
+  # Taxonomic group
+  sync_input("taxa", "taxa_docs")
+  sync_input("taxa_docs", "taxa")
+  
+  # Listing status
+  sync_input("listing_filter", "listing_filter_docs")
+  sync_input("listing_filter_docs", "listing_filter")
+  
+  # SARA status
+  sync_input("status", "status_docs")
+  sync_input("status_docs", "status")
+  
+  # Range
+  sync_input("range", "range_docs")
+  sync_input("range_docs", "range")
+  
+  # CSAS
+  sync_input("taxa", "taxa_csas")
+  sync_input("listing_filter", "listing_filter_csas")
+  sync_input("status", "status_csas")
+  sync_input("range", "range_csas")
+  
+  # Science
+  sync_input("taxa", "taxa_science")
+  sync_input("listing_filter", "listing_filter_science")
+  sync_input("status", "status_science")
+  sync_input("range", "range_science")
+  
+  # Species
+  sync_input("species", "species_docs")
+  sync_input("species_docs", "species")
+  
+  sync_input("species", "species_csas")
+  sync_input("species_csas", "species")
+  
+  sync_input("species", "species_science")
+  sync_input("species_science", "species")
+  
+  # DU / Population
+  sync_input("record", "record_docs")
+  sync_input("record_docs", "record")
+  
+  sync_input("record", "record_csas")
+  sync_input("record_csas", "record")
+  
+  sync_input("record", "record_science")
+  sync_input("record_science", "record")
+  
   ##############################################################################
   # SPECIES SELECTION REACTIVES
   ##############################################################################
@@ -701,33 +794,15 @@ server <- function(input, output, session){
   # JURISDICTIONAL SUMMARY REACTIVES
   ##############################################################################
   # Supporting datasets used by the Province Summary tab.
-  #
   # province_species():
   #   Species records matching the current provincial / taxonomic filters.
-  #
   ##############################################################################
   province_species <- reactive({
-    dat <- species_master_app
-    if(input$province_range != "All"){
-      dat <- dat %>%
-        filter(grepl(input$province_range, range_text, fixed = TRUE))
-    }
-    if(input$province_taxa == "Molluscs"){
-      dat <- dat %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$province_taxa != "All"){
-      dat <- dat %>%
-        filter(taxonomy_display == input$province_taxa)
-    }
-    if(input$province_listing != "All"){
-      dat <- dat %>%
-        filter(listing_status == input$province_listing)
-    }
-    if(input$province_status != "All"){
-      dat <- dat %>%
-        filter(sara_status == input$province_status)
-    }
-    dat
+    apply_filters(dat = species_master_app,
+                  taxa = input$province_taxa,
+                  listing = input$province_listing,
+                  status = input$province_status,
+                  range = input$province_range)
   })
   
   ##############################################################################
@@ -814,36 +889,23 @@ server <- function(input, output, session){
   
   # species selector
   observe({
-    species_choices <- species_master_app
-    if(input$listing_filter != "All"){
-      species_choices <- species_choices %>%
-        filter(listing_status == input$listing_filter)
-    }
-    if(input$status != "All"){
-      species_choices <- species_choices %>%
-        filter(sara_status == input$status)
-    }
-    if(input$range != "All"){
-      species_choices <- species_choices %>%
-        filter(grepl(input$range, range_text, fixed = TRUE))
-    }
-    if(input$taxa == "Molluscs"){
-      species_choices <- species_choices %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa != "All"){
-      species_choices <- species_choices %>%
-        filter(taxonomy_display == input$taxa)
-    }
+    species_choices <- apply_filters(dat = species_master_app,
+                                     taxa = input$taxa,
+                                     listing = input$listing_filter,
+                                     status = input$status,
+                                     range = input$range)
     choices <- sort(unique(species_choices$common_name))
     selected_species <- if(
       !is.null(input$species) &&
       input$species %in% choices) {
-      input$species} else if(length(choices) > 0) {
-        choices[1]
+      input$species
+    } else if(length(choices) > 0) {
+      choices[1]
     } else {
       character(0)
     }
     updateSelectInput(session, "species", choices = choices, selected = selected_species)
+    
   })
 
   ##############################################################################
@@ -907,26 +969,13 @@ server <- function(input, output, session){
   
   # document species selector 
   observe({
-    species_choices <- species_master_app
-    if(input$listing_filter_docs != "All"){
-      species_choices <- species_choices %>%
-        filter(listing_status == input$listing_filter_docs)
-    }
-    if(input$status_docs != "All"){
-      species_choices <- species_choices %>%
-        filter(sara_status == input$status_docs)
-    }
-    if(input$range_docs != "All"){
-      species_choices <- species_choices %>%
-        filter(grepl(input$range_docs,range_text, fixed = TRUE))
-    }
-    if(input$taxa_docs == "Molluscs"){
-      species_choices <- species_choices %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa_docs != "All"){
-      species_choices <- species_choices %>%
-        filter(taxonomy_display == input$taxa_docs)
-    }
+    species_choices <- apply_filters(
+      dat = species_master_app,
+      taxa = input$taxa_docs,
+      listing = input$listing_filter_docs,
+      status = input$status_docs,
+      range = input$range_docs
+    )
     choices <- sort(unique(species_choices$common_name))
 
     selected_species <- if(
@@ -960,26 +1009,12 @@ server <- function(input, output, session){
   
   # CSAS species selector
   observe({
-    species_choices <- species_master_app
-    if(input$listing_filter_csas != "All"){
-      species_choices <- species_choices %>%
-        filter(listing_status == input$listing_filter_csas)
-    }
-    if(input$status_csas != "All"){
-      species_choices <- species_choices %>%
-        filter(sara_status == input$status_csas)
-    }
-    if(input$range_csas != "All"){
-      species_choices <- species_choices %>%
-        filter(grepl(input$range_csas, range_text, fixed = TRUE))
-    }
-    if(input$taxa_csas == "Molluscs"){
-      species_choices <- species_choices %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa_csas != "All"){
-      species_choices <- species_choices %>%
-        filter(taxonomy_display == input$taxa_csas)
-    }
+    species_choices <- apply_filters(
+      dat = species_master_app,
+      taxa = input$taxa_csas,
+      listing = input$listing_filter_csas,
+      status = input$status_csas,
+      range = input$range_csas)
     choices <- sort(unique(species_choices$common_name))
     selected_species <- if(!is.null(input$species_csas) && input$species_csas %in% choices){
       input$species_csas
@@ -996,28 +1031,12 @@ server <- function(input, output, session){
                  input$range_csas, input$taxa_csas, input$listing_filter_csas),
     {
       req(input$species_csas)
-      records <- species_master_app %>%
-        filter(common_name == input$species_csas)
-      if(input$listing_filter_csas != "All"){
-        records <- records %>%
-          filter(listing_status == input$listing_filter_csas)
-      }
-      if(input$status_csas != "All"){
-        records <- records %>%
-          filter(sara_status == input$status_csas)
-      }
-      if(input$range_csas != "All"){
-        records <- records %>%
-          filter(grepl(input$range_csas, range_text,  fixed = TRUE))
-      }
-      if(input$taxa_csas == "Molluscs"){
-        records <- records %>% filter(grepl("^Molluscs", taxonomy_display))
-      } else if(input$taxa_csas != "All"){
-        records <- records %>% filter(taxonomy_display == input$taxa_csas)
-      }
-      records <- records %>%
-        arrange(record_name) %>%
-        pull(record_name)
+      records <- get_records(dat = species_master_app,
+        species = input$species_csas,
+        taxa = input$taxa_csas,
+        listing = input$listing_filter_csas,
+        status = input$status_csas,
+        range = input$range_csas)
 
       selected_record <- if(
         !is.null(input$record_csas) &&
@@ -1048,26 +1067,13 @@ server <- function(input, output, session){
   ##############################################################################
   # Science species selector
   observe({
-    species_choices <- species_master_app
-    if(input$listing_filter_science != "All"){
-      species_choices <- species_choices %>%
-        filter(listing_status == input$listing_filter_science)
-    }
-    if(input$status_science != "All"){
-      species_choices <- species_choices %>%
-        filter(sara_status == input$status_science)
-    }
-    if(input$range_science != "All"){
-      species_choices <- species_choices %>%
-        filter(grepl(input$range_science, range_text, fixed = TRUE))
-    }
-    if(input$taxa_science == "Molluscs"){
-      species_choices <- species_choices %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa_science != "All"){
-      species_choices <- species_choices %>%
-        filter(taxonomy_display == input$taxa_science)
-    }
+    species_choices <- apply_filters(
+      dat = species_master_app,
+      taxa = input$taxa_science,
+      listing = input$listing_filter_science,
+      status = input$status_science,
+      range = input$range_science
+    )
     choices <- sort(unique(species_choices$common_name))
     selected_species <- if(!is.null(input$species_science) && input$species_science %in% choices){
       input$species_science
@@ -1084,28 +1090,13 @@ server <- function(input, output, session){
                  input$range_science, input$taxa_science, input$listing_filter_science),
                {
                  req(input$species_science)
-                 records <- species_master_app %>%
-                   filter(common_name == input$species_science)
-                 if(input$listing_filter_science != "All"){
-                   records <- records %>%
-                     filter(listing_status == input$listing_filter_science)
-                 }
-                 if(input$status_science != "All"){
-                   records <- records %>%
-                     filter(sara_status == input$status_science)
-                 }
-                 if(input$range_science != "All"){
-                   records <- records %>%
-                     filter(grepl(input$range_science, range_text,  fixed = TRUE))
-                 }
-                 if(input$taxa_science == "Molluscs"){
-                   records <- records %>% filter(grepl("^Molluscs", taxonomy_display))
-                 } else if(input$taxa_science != "All"){
-                   records <- records %>% filter(taxonomy_display == input$taxa_science)
-                 }
-                 records <- records %>%
-                   arrange(record_name) %>%
-                   pull(record_name)
+                 records <- get_records(
+                   dat = species_master_app,
+                   species = input$species_science,
+                   taxa = input$taxa_science,
+                   listing = input$listing_filter_science,
+                   status = input$status_science,
+                   range = input$range_science)
 
                  selected_record <- if(
                    !is.null(input$record_science) &&
@@ -1127,91 +1118,6 @@ server <- function(input, output, session){
                })
   
   ##############################################################################
-  # CROSS-TAB DESIGNATABLE UNIT (DU) SYNCHRONIZATION
-  ##############################################################################
-  # Species Information, Species Documents, and CSAS Publications maintain
-  # separate selector controls but represent different views of the same species
-  # record.
-  #
-  # When a Designatable Unit (DU) is changed in any tab, the corresponding
-  # species and DU selections are propagated to the other tabs to keep all views
-  # synchronized.
-  #
-  # Synchronization occurs at the DU level using the selected record_name.
-  ##############################################################################
-  # CROSS TAB SYNCHRONIZATION HELPERS
-  sync_species <- function(common_name, source_input){
-    species_inputs <- c("species", "species_docs", "species_csas", "species_science")
-    species_inputs <- setdiff(species_inputs, source_input)
-    for(id in species_inputs){
-      current <- isolate(input[[id]])
-      if(!identical(current, common_name)){
-      updateSelectInput(session, id, selected = common_name)}}}
-  
-  # species information
-  observeEvent(input$species, {
-    req(input$species)
-    sync_species(input$species, source_input = "species")
-    }, ignoreInit = TRUE)
-  
-  # species documents
-  observeEvent(input$species_docs, {
-    req(input$species_docs)
-    sync_species(input$species_docs, source_input = "species_docs")
-    }, ignoreInit = TRUE)
-  
-  # CSAS pubs
-  observeEvent(input$species_csas, {
-    req(input$species_csas)
-    sync_species(input$species_csas, source_input = "species_csas")
-    }, ignoreInit = TRUE)
-  
-  # science pubs
-  observeEvent(input$species_science, {
-    req(input$species_science)
-    sync_species(input$species_science, source_input = "species_science")
-    }, ignoreInit = TRUE)
-  
-  # DUs
-  observeEvent(input$record, {
-    sp <- species_master_app %>%
-      filter(record_name == input$record) %>%
-      slice(1)
-    req(nrow(sp) > 0)
-    #shared_du(input$record)
-    sync_species(sp$common_name[1],
-                 source_input = "species")
-  }, ignoreInit = TRUE)
-  
-  # species docs
-  observeEvent(input$record_docs, {
-    sp <- species_master_app %>%
-      filter(record_name == input$record_docs) %>%
-      slice(1)
-    req(nrow(sp) > 0)
-    updateSelectInput(session, "record", selected = input$record_docs)
-    sync_species(sp$common_name[1], source_input = "species_docs")
-    }, ignoreInit = TRUE)
-  
-  # CSAS pubs
-  observeEvent(input$record_csas, {
-    sp <- species_master_app %>%
-      filter(record_name == input$record_csas) %>%
-      slice(1)
-    req(nrow(sp) > 0)
-    sync_species(sp$common_name[1], source_input = "species_csas")
-    }, ignoreInit = TRUE)
-  
-  # science pubs
-  observeEvent(input$record_science, {
-    sp <- species_master_app %>%
-      filter(record_name == input$record_science) %>%
-      slice(1)
-    req(nrow(sp) > 0)
-    sync_species(sp$common_name[1], source_input = "species_science")
-    }, ignoreInit = TRUE)
-  
-  ##############################################################################
   # SPECIES INFORMATION DU SELECTOR
   ##############################################################################
   # Updates available Designatable Units (DUs) for the currently selected
@@ -1221,48 +1127,21 @@ server <- function(input, output, session){
   ##############################################################################
   observe({
     req(input$species)
-    
-    records <- species_master_app %>%
-      filter(common_name == input$species)
-    
-    if(input$listing_filter != "All"){
-      records <- records %>%
-        filter(listing_status == input$listing_filter)
-    }
-    
-    if(input$status != "All"){
-      records <- records %>%
-        filter(sara_status == input$status)
-    }
-    
-    if(input$range != "All"){
-      records <- records %>%
-        filter(grepl(input$range, range_text, fixed = TRUE))
-    }
-    
-    if(input$taxa == "Molluscs"){
-      records <- records %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa != "All"){
-      records <- records %>%
-        filter(taxonomy_display == input$taxa)
-    }
-    
-    records <- records %>%
-      arrange(record_name) %>%
-      pull(record_name)
-    
+    records <- get_records(dat = species_master_app,
+                           species = input$species,
+                           taxa = input$taxa,
+                           listing = input$listing_filter,
+                           status = input$status,
+                           range = input$range)
     selected_record <- if(
       !is.null(input$record) &&
-      input$record %in% records
-    ){
+      input$record %in% records){
       input$record
     } else if(length(records) > 0){
       records[1]
     } else {
       character(0)
     }
-    
     updateSelectInput(session, "record", choices = records, selected = selected_record)
   })
 
@@ -1276,31 +1155,10 @@ server <- function(input, output, session){
   ##############################################################################
   observeEvent(
     c(input$species_docs, input$status_docs, input$range_docs, input$taxa_docs,
-      input$listing_filter_docs),
-    {records <- species_master_app %>%
-        filter(common_name == input$species_docs)
-    if(input$listing_filter_docs != "All"){
-      records <- records %>%
-        filter(listing_status == input$listing_filter_docs)
-    }
-      if(input$status_docs != "All"){
-        records <- records %>%
-          filter(sara_status == input$status_docs)
-      }
-      if(input$range_docs != "All"){
-        records <- records %>%
-          filter(grepl(input$range_docs,range_text,fixed = TRUE))
-      }
-    if(input$taxa_docs == "Molluscs"){
-      records <- records %>%
-        filter(grepl("^Molluscs", taxonomy_display))
-    } else if(input$taxa_docs != "All"){
-      records <- records %>%
-        filter(taxonomy_display == input$taxa_docs)
-    }
-      records <- records %>%
-        arrange(record_name) %>%
-        pull(record_name)
+      input$listing_filter_docs),{
+      records <- get_records(dat = species_master_app, species = input$species_docs,
+      taxa = input$taxa_docs, listing = input$listing_filter_docs,status = input$status_docs,
+      range = input$range_docs)
 
       selected_record <- if(
         !is.null(input$record_docs) &&
