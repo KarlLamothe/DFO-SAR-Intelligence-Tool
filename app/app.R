@@ -30,27 +30,24 @@ library(bslib)
 # LOAD DATA
 ################################################################################
 # These RDS files are generated during data processing and contain:
-#
 # species_master:
 #   One record per species / designatable unit (DU).
 #   Includes status, taxonomy, range, image metadata, etc.
-#
 # species_profiles:
 #   Species profile text scraped from Registry species pages.
 #   Includes description, habitat, biology, threats, population information.
-#
 # species_documents:
 #   Recovery planning and registry documents associated with each DU.
 ################################################################################
 
-species_data <- readRDS("data/species_master.rds")
-species_master <- species_data$data
-scrape_date <- species_data$scrape_date
-species_profiles <- readRDS("data/species_profiles.rds")
-species_documents <- readRDS("data/species_documents.rds")
-csas_publications <- readRDS("data/csas_publications.rds")
-csas_species_links <- readRDS("data/csas_species_links.rds")
-other_publications <- readRDS("data/all_science_publications.rds")
+species_data        <- readRDS("data/species_master.rds")
+species_master      <- species_data$data
+scrape_date         <- species_data$scrape_date
+species_profiles    <- readRDS("data/species_profiles.rds")
+species_documents   <- readRDS("data/species_documents.rds")
+csas_publications   <- readRDS("data/csas_publications.rds")
+csas_species_links  <- readRDS("data/csas_species_links.rds")
+other_publications  <- readRDS("data/all_science_publications.rds")
 other_species_links <- readRDS("data/all_species_links.rds")
 
 ################################################################################
@@ -72,10 +69,8 @@ species_master_app <- species_master %>%
 
 ################################################################################
 # IMAGE FILE REFERENCES
-# Local species images are stored in:
-#   www/images/
-# Image filenames follow the convention:
-#   "Atlantic Whitefish" -> "atlantic_whitefish.jpg"
+# Local species images are stored in: www/images/
+# Image filenames follow: "Atlantic Whitefish" -> "atlantic_whitefish.jpg"
 ################################################################################
 
 species_master_app <- species_master_app %>%
@@ -133,10 +128,7 @@ summary_card <- function(value, label, bg, border){
        height:120px;
        box-shadow:0 1px 3px rgba(0,0,0,0.08);"),
     h2(style = "margin:0;", value),
-    p(style = "margin-top:5px;
-               margin-bottom:0;
-               font-size:16px;",
-      label))
+    p(style = "margin-top:5px; margin-bottom:0; font-size:16px;", label))
 }
 
 ################################################################################
@@ -1083,11 +1075,9 @@ server <- function(input, output, session){
       tags$div(tags$b("Range: "), sp$range_text, style = "margin-top:4px;"))
     
     if (!has_image) {
-      tagList(
-        h3(sp$common_name, style = "margin-top:0; margin-bottom:5px;"),
-        tags$h4(tags$em(sp$scientific_name),
-          style = "margin-top:0; margin-bottom:15px; color:#495057;"),
-        info_box)
+      tagList(h3(sp$common_name, style = "margin-top:0; margin-bottom:5px;"),
+              tags$h4(tags$em(sp$scientific_name),
+          style = "margin-top:0; margin-bottom:15px; color:#495057;"), info_box)
       
     } else {
       
@@ -1095,17 +1085,12 @@ server <- function(input, output, session){
         h3(sp$common_name, style = "margin-top:0; margin-bottom:5px;"),
         tags$h4(tags$em(sp$scientific_name),
                 style = "margin-top:0; margin-bottom:15px; color:#495057;"),
-        tags$div(style = "display:flex;
-                 align-items:flex-start;
-                 gap:25px;
-                 flex-wrap:wrap;",
+        tags$div(style = "display:flex; align-items:flex-start; gap:25px; flex-wrap:wrap;",
                  tags$div(style = "flex:0 0 auto;",
-                          tags$div(
-                            style = "display:flex;
+                          tags$div(style = "display:flex;
                             flex-direction:column;
                             align-items:flex-start;",
-                            tags$img(
-                              src = paste0("images/", img_file),
+                            tags$img(src = paste0("images/", img_file),
                               style = "
                               max-width:300px;
                               max-height:220px;
@@ -1113,10 +1098,8 @@ server <- function(input, output, session){
                               border-radius:8px;
                               display:block;"),
                             
-                            if (
-                              !is.na(sp$photoCopyright[1]) &&
-                              sp$photoCopyright[1] != ""
-                            ) {
+                            if (!is.na(sp$photoCopyright[1]) &&
+                              sp$photoCopyright[1] != "") {
                               tags$p(style = "font-size:11px;
                               color:grey;
                               margin-top:5px;
