@@ -705,14 +705,9 @@ server <- function(input, output, session){
   ##############################################################################
   # These reactives return the currently selected species record from each major
   # tab within the application.
-  # Species Information tab:
-  #   input$record
-  # Species Documents tab:
-  #   input$record_docs
-  # CSAS Publications tab:
-  #   input$record_csas
-  # Each reactive returns a single-row record from species_master_app containing
-  # the species metadata associated with the current Designatable Unit (DU).
+  # Species Information tab: input$record
+  # Species Documents tab: input$record_docs
+  # CSAS Publications tab: input$record_csas
   ##############################################################################
   # Currently selected species record from the Species Information tab
   selected_species <- reactive({
@@ -824,8 +819,7 @@ server <- function(input, output, session){
   # JURISDICTIONAL SUMMARY REACTIVES
   ##############################################################################
   # Supporting datasets used by the Province Summary tab.
-  # province_species():
-  #   Species records matching the current provincial / taxonomic filters.
+  # province_species(): Species records matching the current filters.
   ##############################################################################
   province_species <- reactive({
     apply_filters(dat = species_master_app,
@@ -841,25 +835,14 @@ server <- function(input, output, session){
   # Filter controls are dependent on one another and must be updated dynamically
   # as the user narrows the available species records.
   # Across the Species Information, Species Documents, and CSAS tabs:
-  #   Taxonomic Group
-  #        ↓
-  #   Listing Status
-  #        ↓
-  #   SARA Status
-  #        ↓
-  #   Range
-  #        ↓
-  #   Species
-  #        ↓
-  #   Designatable Unit (DU)
+  #   Taxonomic Group -> listing status -> sara status -> range -> species -> DU
   # These observers ensure that available selections remain valid as upstream
   # filters change.
   ##############################################################################
   # SPECIES INFORMATION FILTERS
   ##############################################################################
-  # Dynamic filters used by the Species Information tab.
-  # These observers update: Available ranges, Available SARA statuses,
-  # Available species selections
+  # Dynamic filters used by the Species Information tab. These observers update: 
+  # Available ranges and Available SARA statuses. Available species selections 
   # based on the current taxonomic, listing status, and range filters.
   ##############################################################################
   # dynamic range selector
@@ -939,9 +922,7 @@ server <- function(input, output, session){
   # Dynamic filters used by the CSAS Publications tab.
   # Publications are associated with species-level scientific names, but the
   # application preserves Designatable Unit (DU) selection for consistency with
-  # other tabs.
-  # These observers update: Species choices, DU choices while preserving valid 
-  # selections whenever possible.
+  # other tabs. These observers update: Species choices, DU choices
   ##############################################################################
   # CSAS species selector
   observe({
