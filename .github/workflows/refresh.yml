@@ -27,13 +27,21 @@ jobs:
         with:
           packages: |
             any::tidyverse
-            any::httr
-            any::httr2
-            any::jsonlite
             any::rvest
             any::xml2
+            any::httr
+            any::httr2
+            any::DBI
+            any::RSQLite
+            any::janitor
+            any::lubridate
+            any::glue
+            any::jsonlite
+            any::DT
+            any::shiny
+            any::readr
+            any::htmltools
             any::stringi
-            any::stringr
 
       - name: Refresh data
         run: Rscript refresh_data.R
