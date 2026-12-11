@@ -156,8 +156,12 @@ get_cws_page_checked <- function(series_id, series_name, page, expected,
 }
 
 get_cws_series <- function(series_id, series_name){
-  first_page <- get_cws_page(series_id, 1)
-  total      <- extract_total_results(first_page)
+  first_page <- fetch_valid_page(
+    fetch    = function() get_cws_page(series_id, 1),
+    is_valid = function(h) !is.na(extract_total_results(h)) &&
+      nrow(parse_cws_page(h)) > 0,
+    label    = sprintf("CWS %s first page", series_name))
+  total <- extract_total_results(first_page)
   if(is.na(total)){
     stop(sprintf("[CWS %s] couldn't read total results; page layout may have changed.",
                  series_name))
