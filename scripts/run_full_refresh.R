@@ -36,7 +36,7 @@ source("scripts/02_clean_species_master.R")
 ################################################################################
 # CSAS PUBLICATIONS
 ################################################################################
-source("scripts/03_build_csas_publications.R")
+source("scripts/03_build_CSAS_publications.R")
 
 ################################################################################
 # SCIENTIFIC PUBLICATIONS

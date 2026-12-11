@@ -43,16 +43,6 @@ jobs:
             any::htmltools
             any::stringi
 
-      - name: Probe species endpoint
-        run: |
-          Rscript -e '
-            source("scripts/00_setup.R")
-            x <- http_post_json(endpoint,
-              list(count = TRUE, search = "*", top = 1),
-              headers = list(`api-key` = api_key))
-            cat("count:", x[["@odata.count"]], "\n")
-            cat("columns:", paste(names(x$value), collapse = ", "), "\n")'
-
       - name: Refresh data
         run: Rscript refresh_data.R
 
