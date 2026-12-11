@@ -1,21 +1,3 @@
-name: Monthly data refresh
-
-on:
-  schedule:
-    - cron: "0 6 1,15 * *"    # 06:00 UTC on the 1st and 15th of each month
-  workflow_dispatch:         # lets you run it manually from the Actions tab
-
-permissions:
-  contents: write            # needed to commit the refreshed data
-
-jobs:
-  refresh:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      SAR_API_KEY: ${{ secrets.SAR_API_KEY }}
-      SAR_ENDPOINT: ${{ secrets.SAR_ENDPOINT }}
-      SAR_DOCUMENT_ENDPOINT: ${{ secrets.SAR_DOCUMENT_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,31 +24,17 @@ jobs:
             any::readr
             any::htmltools
             any::stringi
-      - name: Check secrets
-        run: |
-          Rscript -e 'for (v in c("SAR_API_KEY","SAR_ENDPOINT","SAR_DOCUMENT_ENDPOINT")) { x <- Sys.getenv(v); cat(v, ": length", nchar(x), "| starts https:", startsWith(x, "https://"), "| has whitespace:", grepl("\\s", x), "\n") }'
-      
-            - name: Probe API
-        run: |
-          Rscript -e '
-            library(httr)
-            k <- trimws(Sys.getenv("SAR_API_KEY")); e <- trimws(Sys.getenv("SAR_ENDPOINT"))
-            cat("key length:", nchar(k), "| has quote:", grepl("[\"\u0027]", k), "| whitespace:", grepl("\\s", k), "\n")
-            r <- POST(e, add_headers(`api-key` = k, `Content-Type` = "application/json"),
-                      body = list(count = TRUE, search = "*", top = 1), encode = "json")
-            cat("status:", status_code(r), "\n")
-            txt <- content(r, "text", encoding = "UTF-8")
-            cat("body (first 200 chars):", substr(gsub(k, "<key>", txt, fixed = TRUE), 1, 200), "\n")'
-      
-            - name: Probe species endpoint
+
+      - name: Probe species endpoint
         run: |
           Rscript -e '
             source("scripts/00_setup.R")
-            x <- get_species_page <- http_post_json(endpoint,
-              list(count = TRUE, search = "*", top = 1), headers = list(`api-key` = api_key))
+            x <- http_post_json(endpoint,
+              list(count = TRUE, search = "*", top = 1),
+              headers = list(`api-key` = api_key))
             cat("count:", x[["@odata.count"]], "\n")
             cat("columns:", paste(names(x$value), collapse = ", "), "\n")'
-      
+
       - name: Refresh data
         run: Rscript refresh_data.R
 
