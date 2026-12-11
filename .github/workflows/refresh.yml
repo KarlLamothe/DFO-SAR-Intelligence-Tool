@@ -2,7 +2,7 @@ name: Monthly data refresh
 
 on:
   schedule:
-    - cron: "0 6 1 * *"     # 06:00 UTC on the 1st of each month
+    - cron: "0 6 1,15 * *"    # 06:00 UTC on the 1st and 15th of each month
   workflow_dispatch:         # lets you run it manually from the Actions tab
 
 permissions:
