@@ -140,6 +140,21 @@ extract_total_results <- function(html){
     txt, "([0-9][0-9,]*)\\s*issues\\s+for")[, 2]))
 }
 
+get_cws_page_checked <- function(series_id, series_name, page, expected,
+                                 first_html = NULL, max_tries = 4){
+  for(k in seq_len(max_tries)){
+    html  <- if(page == 1 && k == 1 && !is.null(first_html)) first_html
+    else get_cws_page(series_id, page)
+    items <- parse_cws_page(html)
+    if(nrow(items) == expected) return(items)
+    message(sprintf("  [%s] page %s gave %s of %s items; retry %s/%s",
+                    series_name, page, nrow(items), expected, k, max_tries))
+    Sys.sleep(2 * k)
+  }
+  stop(sprintf("[CWS %s] page %s still gave the wrong item count after %s tries.",
+               series_name, page, max_tries))
+}
+
 get_cws_series <- function(series_id, series_name){
   first_page <- get_cws_page(series_id, 1)
   total      <- extract_total_results(first_page)
@@ -150,14 +165,20 @@ get_cws_series <- function(series_id, series_name){
   n_pages <- ceiling(total / 10)
   out <- purrr::map_dfr(seq_len(n_pages), function(i){
     message(sprintf("%s page %s/%s", series_name, i, n_pages))
-    html <- if(i == 1) first_page else get_cws_page(series_id, i)
-    parse_cws_page(html)
-  }) %>%
-    dplyr::distinct(publication_id, .keep_all = TRUE) %>%
-    dplyr::mutate(publication_series = series_name)
+    expected <- if(i < n_pages) 10 else total - 10 * (n_pages - 1)
+    get_cws_page_checked(series_id, series_name, i, expected,
+                         first_html = first_page)
+  })
+  
+  if(anyDuplicated(out$publication_id)){
+    stop(sprintf("[CWS %s] duplicate publication IDs across pages; the site paging is unstable.",
+                 series_name))
+  }
+  
+  out <- out %>% dplyr::mutate(publication_series = series_name)
   if(nrow(out) != total){
-    warning(sprintf("[CWS %s] scraped %s rows but the site reports %s.",
-                    series_name, nrow(out), total))
+    stop(sprintf("[CWS %s] scraped %s rows but the site reports %s.",
+                 series_name, nrow(out), total))
   }
   out
 }
@@ -168,7 +189,6 @@ get_cws_series <- function(series_id, series_name){
 cws_publications <- map2_dfr(cws_series$series_id, cws_series$series_name,
                              get_cws_series)
 
-#colnames(cws_publications)
 count(cws_publications, publication_series)
 
 cws_publications <- cws_publications %>%
@@ -214,16 +234,23 @@ get_fsln_page <- function(url, page){
 get_fsln_series <- function(url, series_name){
   first_page <- get_fsln_page(url, 1)
   n_pages    <- first_page$page_count
+  total      <- first_page$record_count
+  page_size  <- nrow(first_page$documents)
+  
   out <- purrr::map_dfr(seq_len(n_pages), function(i){
     message(sprintf("%s page %s/%s", series_name, i, n_pages))
-    page <- if(i == 1) first_page else get_fsln_page(url, i)
-    if(is.null(page)) return(NULL)
-    page$documents %>%
-      dplyr::mutate(report_series = series_name)
+    Sys.sleep(runif(1, 1, 2))
+    expected <- if (i < n_pages) page_size else total - page_size * (n_pages - 1)
+    page <- fetch_valid_page(
+      fetch    = function() get_fsln_page(url, i),
+      is_valid = function(p) is.data.frame(p$documents) && nrow(p$documents) == expected,
+      label    = sprintf("%s page %s/%s", series_name, i, n_pages))
+    page$documents %>% mutate(report_series = series_name)
   })
-  if(nrow(out) != first_page$record_count){
-    warning(sprintf("[%s] scraped %s rows but the site reports %s.",
-                    series_name, nrow(out), first_page$record_count))
+  
+  if (nrow(out) != total) {
+    stop(sprintf("[%s] scraped %s rows but the site reports %s.",
+                 series_name, nrow(out), total))
   }
   out
 }

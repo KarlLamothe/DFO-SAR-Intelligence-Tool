@@ -44,16 +44,28 @@ normalize_text <- function(x) {
 # Download All CSAS Publications
 #===============================================================================
 
-page_count <- fromJSON(
-  "https://csas-scas-api.dfo-mpo.gc.ca/api/publication?pageIndex=0&pageSize=100&language=En"
-)$paginationInfo$pageCount
+first <- http_get_json(
+  "https://csas-scas-api.dfo-mpo.gc.ca/api/publication?pageIndex=0&pageSize=100&language=En")
+page_count  <- first$paginationInfo$pageCount
+total_count <- first$paginationInfo$totalCount
 
 message("Downloading CSAS publications...")
 
-all_csas <- map_dfr(0:(page_count - 1),
-                    function(i){
-                      get_csas_page(page_index = i)
-                      })
+all_csas <- map_dfr(0:(page_count - 1), function(i){
+  Sys.sleep(0.5)
+  expected_full <- i < (page_count - 1)
+  fetch_valid_page(
+    fetch    = function() get_csas_page(page_index = i),
+    is_valid = function(p) is.data.frame(p) && nrow(p) > 0 &&
+      (!expected_full || nrow(p) == 100),
+    label    = sprintf("CSAS page %s/%s", i + 1, page_count))
+})
+
+n_before <- nrow(all_csas)
+all_csas <- distinct(all_csas, id, .keep_all = TRUE)
+message(sprintf("CSAS: dropped %s duplicate rows returned by the API.",
+                n_before - nrow(all_csas)))
+stopifnot(n_before == total_count)   # every listed row was fetched
 
 message(sprintf("Downloaded %s publications.", nrow(all_csas)))
 

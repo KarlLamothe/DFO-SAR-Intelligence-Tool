@@ -1,7 +1,10 @@
 http_get_json <- function(url, rate = 2) {
   resp <- httr2::request(url) %>%
     httr2::req_user_agent("DFO SAR Explorer") %>%
-    httr2::req_retry(max_tries = 5) %>%
+    httr2::req_retry(
+      max_tries = 5,
+      is_transient = function(resp) httr2::resp_status(resp) %in% c(429, 500, 502, 503, 504),
+      backoff = function(attempt) min(2^attempt, 30))%>%
     httr2::req_throttle(rate = rate) %>%
     httr2::req_perform()
   jsonlite::fromJSON(httr2::resp_body_string(resp))
@@ -99,7 +102,10 @@ clean_html <- function(x){
 http_get_text <- function(url) {
   httr2::request(url) %>%
     httr2::req_user_agent("DFO SAR Explorer") %>%
-    httr2::req_retry(max_tries = 5) %>%
+    httr2::req_retry(
+      max_tries = 5,
+      is_transient = function(resp) httr2::resp_status(resp) %in% c(429, 500, 502, 503, 504),
+      backoff = function(attempt) min(2^attempt, 30))%>%
     httr2::req_throttle(rate = 2) %>%
     httr2::req_perform() %>%
     httr2::resp_body_string()
@@ -151,7 +157,20 @@ http_post_json <- function(url, payload, headers = list(), rate = 2) {
     httr2::req_user_agent("DFO SAR Explorer") %>%
     httr2::req_headers(!!!headers) %>%
     httr2::req_body_json(payload) %>%
-    httr2::req_retry(max_tries = 5) %>%
+    httr2::req_retry(
+      max_tries = 5,
+      is_transient = function(resp) httr2::resp_status(resp) %in% c(429, 500, 502, 503, 504),
+      backoff = function(attempt) min(2^attempt, 30)) %>%
     httr2::req_throttle(rate = rate)
   jsonlite::fromJSON(httr2::resp_body_string(httr2::req_perform(req)))
+}
+
+fetch_valid_page <- function(fetch, is_valid, label, max_tries = 4) {
+  for (k in seq_len(max_tries)) {
+    res <- tryCatch(fetch(), error = function(e) NULL)
+    if (!is.null(res) && is_valid(res)) return(res)
+    message(sprintf("  [%s] bad page; retry %s/%s", label, k, max_tries))
+    Sys.sleep(2 * k)
+  }
+  stop(sprintf("[%s] still invalid after %s tries.", label, max_tries))
 }

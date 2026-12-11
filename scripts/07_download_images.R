@@ -21,6 +21,9 @@ download_image <- function(url, file) {
   if (ok) "downloaded" else "failed"
 }
 
+images$status <- purrr::map2_chr(
+  images$image_url, images$local_file, download_image, .progress = TRUE)
+
 message(sprintf(
   "Image download complete: %s images processed (%s downloaded, %s skipped, %s failed).",
   nrow(images),
