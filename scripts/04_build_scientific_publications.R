@@ -111,59 +111,65 @@ cws_series <- tribble(
   "9.514489", "Occasional papers",
   "9.859941", "Wildlife management bulletin")
 
-get_cws_page <- function(series_id, page = 1, max_attempts = 3){
-  url <- sprintf(
+get_cws_page <- function(series_id, page = 1){
+  http_get_text(sprintf(
     "https://publications.gc.ca/site/eng/%s/issues.html?page=%s&results_per_page=10&sort=catalogue_number&order=descending",
-    series_id, page)
+    series_id, page))
+}
+
+parse_cws_page <- function(html){
+  doc   <- rvest::read_html(html)
+  items <- rvest::html_elements(doc, "ol.list-unstyled > li > a.h5")
   
-  for(attempt in seq_len(max_attempts)){
-    result <- tryCatch({
-      httr2::request(url) %>%
-        httr2::req_perform() %>%
-        httr2::resp_body_string()
-    }, error = function(e) NULL)
-    if(!is.null(result)){
-      return(result)
-    }
-    Sys.sleep(2 * attempt)
+  if(length(items) == 0){
+    return(tibble(publication_id = character(), title = character()))
   }
-  warning(sprintf("Failed page %s", page))
-  NULL
+  
+  xml2::xml_remove(rvest::html_elements(items, "span.wb-inv"))  # hidden catalogue number
+  
+  tibble(
+    publication_id = stringr::str_match(
+      rvest::html_attr(items, "href"), "/(9\\.[0-9]+)/publication")[, 2],
+    title = stringr::str_squish(rvest::html_text(items))
+  )
 }
 
-parse_cws_page <- function(x){
-  if(is.null(x)){
-    return(tibble())
-  }
-  titles <- str_match_all(x,
-    '\\\\\\\"title_display\\\\\\\":\\\\\\\"(.*?)\\\\\\\"')[[1]][,2]
-  ids <- str_match_all(x,
-    '\\\\\\\"id\\\\\\\":\\\\\\\"(9\\.[0-9]+)\\\\\\\"')[[1]][,2]
-  tibble(publication_id = ids[-c(1,2)], title = titles[-1])
-}
-
-extract_total_results <- function(x){
-  as.numeric(stringr::str_match(x, 'totalResults\\\\":([0-9]+)')[,2])
+extract_total_results <- function(html){
+  txt <- rvest::html_text(rvest::read_html(html))
+  as.numeric(gsub(",", "", stringr::str_match(
+    txt, "([0-9][0-9,]*)\\s*issues\\s+for")[, 2]))
 }
 
 get_cws_series <- function(series_id, series_name){
   first_page <- get_cws_page(series_id, 1)
-  n_pages <- ceiling(extract_total_results(first_page) / 10)
-  map_dfr(seq_len(n_pages), function(i){
-      message(sprintf("%s page %s/%s", series_name, i, n_pages))
-      Sys.sleep(0.5)
-      parse_cws_page(get_cws_page(series_id, i))
-    }) %>%
-    mutate(publication_series = series_name)
+  total      <- extract_total_results(first_page)
+  if(is.na(total)){
+    stop(sprintf("[CWS %s] couldn't read total results; page layout may have changed.",
+                 series_name))
+  }
+  n_pages <- ceiling(total / 10)
+  out <- purrr::map_dfr(seq_len(n_pages), function(i){
+    message(sprintf("%s page %s/%s", series_name, i, n_pages))
+    html <- if(i == 1) first_page else get_cws_page(series_id, i)
+    parse_cws_page(html)
+  }) %>%
+    dplyr::distinct(publication_id, .keep_all = TRUE) %>%
+    dplyr::mutate(publication_series = series_name)
+  if(nrow(out) != total){
+    warning(sprintf("[CWS %s] scraped %s rows but the site reports %s.",
+                    series_name, nrow(out), total))
+  }
+  out
 }
 
 #===============================================================================
 # scrape
 #===============================================================================
-cws_publications <- map2_dfr(cws_series$series_id,
-                             cws_series$series_name,
+cws_publications <- map2_dfr(cws_series$series_id, cws_series$series_name,
                              get_cws_series)
+
 #colnames(cws_publications)
+count(cws_publications, publication_series)
 
 cws_publications <- cws_publications %>%
   mutate(search_text = stringr::str_to_lower(paste(title, publication_id)),
@@ -177,19 +183,7 @@ cws_publications <- cws_publications %>%
 # Matching CWS publications to SAR species
 #===============================================================================
 
-cws_matches <- purrr::map_dfr(
-  seq_len(nrow(species_aliases)),
-  function(i){
-    alias <- species_aliases$alias[i]
-    hits <- cws_publications %>%
-      filter(str_detect(search_text, regex(
-        paste0("\\b",stringr::str_replace_all(alias, "\\.", "\\\\."), "\\b"),
-            ignore_case = TRUE)))
-    if(nrow(hits) == 0){
-      return(NULL)
-    }
-    bind_cols(species_aliases[i, ],  hits)
-  })
+cws_matches <- match_aliases(cws_publications, species_aliases)
 
 #saveRDS(cws_publications,"data_processed/cws_publications.rds")
 #saveRDS(cws_matches,"data_processed/cws_species_links.rds")
@@ -214,23 +208,24 @@ report_series <- tibble::tribble(
 
 get_fsln_page <- function(url, page){
   page_url <- gsub("pn=[0-9]+", paste0("pn=", page), url)
-  resp <- httr2::request(page_url) %>%
-    httr2::req_perform()
-  jsonlite::fromJSON(httr2::resp_body_string(resp))
+  http_get_json(page_url, rate = 0.5)   # one request every 2 seconds
 }
 
 get_fsln_series <- function(url, series_name){
   first_page <- get_fsln_page(url, 1)
-  n_pages <- first_page$page_count
-  purrr::map_dfr(seq_len(n_pages), function(i){
+  n_pages    <- first_page$page_count
+  out <- purrr::map_dfr(seq_len(n_pages), function(i){
     message(sprintf("%s page %s/%s", series_name, i, n_pages))
-    Sys.sleep(runif(1, 1, 2))
-    page <- get_fsln_page(url, i)
-    if(is.null(page)){
-      return(NULL)
-    }
+    page <- if(i == 1) first_page else get_fsln_page(url, i)
+    if(is.null(page)) return(NULL)
     page$documents %>%
-      mutate(report_series = series_name)})
+      dplyr::mutate(report_series = series_name)
+  })
+  if(nrow(out) != first_page$record_count){
+    warning(sprintf("[%s] scraped %s rows but the site reports %s.",
+                    series_name, nrow(out), first_page$record_count))
+  }
+  out
 }
 
 #===============================================================================
@@ -251,8 +246,7 @@ fsln_publications <- all_reports %>%
     snippet,
     abstracts,
     subject_terms,
-    pdf_url = purrr::map_chr(uris, ~ if(length(.x) > 0) .x[1] 
-                             else NA_character_),
+    pdf_url = purrr::map_chr(uris, ~ if(length(.x) > 0) .x[1] else NA_character_),
     report_series)
 
 fsln_publications <- fsln_publications %>%
@@ -275,20 +269,7 @@ fsln_publications_export <- fsln_publications %>%
 # Species-Publication Matching
 #===============================================================================
 
-matches <- map_dfr(
-  seq_len(nrow(species_aliases)),
-  function(i) {
-    alias <- species_aliases$alias[i]
-    hits <- fsln_publications %>%
-      filter(str_detect(search_text, fixed(str_to_lower(alias))))
-    if (nrow(hits) == 0) {
-      return(NULL)
-    }
-    hits %>%
-      mutate(species_id = species_aliases$species_id[i],
-             species_name = species_aliases$species_name[i],
-             matched_alias = alias,
-             alias_source = species_aliases$alias_source[i])})
+matches <- match_aliases(fsln_publications, species_aliases)
 
 matches <- matches %>%
   left_join(all_species %>%
@@ -370,28 +351,22 @@ fsln_publications_combined <- fsln_publications %>%
     publication_url = pdf_url)
 
 cws_publications_combined <- cws_publications %>%
-  transmute(
-    publication_id,
-    title,
-    publication_series,
-    publication_year = NA_character_,
-    publication_source,
-    publication_url
-  )
+  transmute(publication_id, title, publication_series,
+    publication_year = NA_character_, publication_source, publication_url)
 
 all_publications <- bind_rows(fsln_publications_combined, cws_publications_combined)
 
 # Species link
 science_links <- matches %>%
   select(species_id, species_name, scientific_name, publication_id,
-         matched_alias, alias_source)
+         matched_alias, alias_source, confidence)
 
 cws_links <- cws_matches %>%
-  select(species_id, species_name, publication_id, alias, alias_source) %>%
-  rename(matched_alias = alias) %>%
+  select(species_id, species_name, publication_id, matched_alias,
+         alias_source, confidence) %>%
   left_join(all_species %>%
-      transmute(species_id = id, scientific_name = scientific_name),
-    by = "species_id")
+              transmute(species_id = id, scientific_name = scientific_name),
+            by = "species_id")
 
 all_species_links <- bind_rows(science_links, cws_links)
 

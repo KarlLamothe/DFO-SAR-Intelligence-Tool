@@ -1,40 +1,34 @@
-# download images script
+source("scripts/00_setup.R")
+species_master <- readRDS("data_processed/all_species_master.rds")
 dir.create("app/www/images", recursive = TRUE, showWarnings = FALSE)
 
 images <- species_master %>%
   filter(!is.na(imageFileName)) %>%
-  mutate(image_url = paste0(
-    "https://ecprccsarstacct.z9.web.core.windows.net/files/photo/",
-    gsub(" ", "%20", imageFileName)),
-    local_file = paste0(common_name %>%
-                          tolower() %>%
-                          gsub("/", "-", .) %>%   
-                          gsub(" ", "_", .), ".jpg"))
+  transmute(id, common_name,
+            image_url = paste0(
+              "https://ecprccsarstacct.z9.web.core.windows.net/files/photo/",
+              utils::URLencode(imageFileName)),
+            local_file = local_image_file)
 
-failed <- character()
-
-for(i in seq_len(nrow(images))) {
-  if(i %% 25 == 0 || i == nrow(images)) {
-    message(sprintf("Downloading images: %s/%s (%.0f%%)",i,nrow(images),
-        100 * i / nrow(images)))}
-  
-  tryCatch({
-    download.file(url = images$image_url[i], destfile = file.path(
-        "app/www/images", images$local_file[i]), mode = "wb", quiet = TRUE)
-  }, error = function(e) {
-    failed <<- c(failed, images$common_name[i])
-  })
+download_image <- function(url, file) {
+  dest <- file.path("app/www/images", file)
+  if (file.exists(dest) && file.size(dest) > 0) return("skipped")
+  ok <- tryCatch({
+    download.file(url, dest, mode = "wb", quiet = TRUE)
+    file.size(dest) > 0
+  }, error = function(e) FALSE, warning = function(w) FALSE)
+  if (!ok && file.exists(dest)) file.remove(dest)
+  if (ok) "downloaded" else "failed"
 }
 
-species_master %>%
-  filter(grepl("/", common_name) |
-           grepl("\\\\", common_name) |
-           grepl(":", common_name)) %>%
-  select(common_name)
-
 message(sprintf(
-    "Image download complete: %s images processed, %s failures.",nrow(images),
-    length(failed)))
+  "Image download complete: %s images processed (%s downloaded, %s skipped, %s failed).",
+  nrow(images),
+  sum(images$status == "downloaded"),
+  sum(images$status == "skipped"),
+  sum(images$status == "failed")))
 
-if(length(failed) > 0) {message(paste("Failed species:",
-                                      paste(failed, collapse = ", ")))}
+failed <- images %>% filter(status == "failed")
+if (nrow(failed) > 0) {
+  message("Failed species: ", paste(failed$common_name, collapse = ", "))
+}

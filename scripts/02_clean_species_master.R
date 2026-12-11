@@ -36,11 +36,21 @@ species_master <- species_master %>%
 image_base_url <- "https://ecprccsarstacct.z9.web.core.windows.net/files/photo/"
 
 species_master <- species_master %>%
-  mutate(local_image_file = paste0(gsub(" ", "_", tolower(common_name)), ".jpg"),
-    image_url = paste0(image_base_url, imageFileName))
+  group_by(common_name) %>%
+  mutate(
+    sibling_image = if (n_distinct(imageFileName, na.rm = TRUE) == 1 &&
+                        n_distinct(scientific_name) == 1)
+      first(id[!is.na(imageFileName)]) else NA_character_,
+    local_image_file = case_when(
+      !is.na(imageFileName) ~ paste0(id, ".jpg"),
+      !is.na(sibling_image) ~ paste0(sibling_image, ".jpg"),
+      TRUE ~ NA_character_)) %>%
+  ungroup() %>%
+  select(-sibling_image)
 
 # export
 write_rds(species_master, "data_processed/all_species_master.rds")
 
 # completion message
 message(sprintf("Species master table created: %s species.", nrow(species_master)))
+

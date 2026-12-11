@@ -1,22 +1,20 @@
-# load data
+source("scripts/00_setup.R")
 species_master <- readRDS("data_processed/all_species_master.rds")
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 # Helpers
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 # retrieve documents
 get_document_page <- function(skip = 0, top = 100){
-  payload <- list(count = TRUE,search = "*",searchMode = "all",
-                  queryType = "full",skip = skip,top = top)
-  response <- POST(url = document_endpoint,
-                   add_headers(`api-key` = api_key,
-                               `Content-Type` = "application/json"),
-                   body = payload, encode = "json")
-  content_text <- content(response,"text",encoding = "UTF-8")
-  jsonlite::fromJSON(content_text)$value
+  payload <- list(count = TRUE, search = "*", searchMode = "all",
+                  queryType = "full", skip = skip, top = top)
+  http_post_json(document_endpoint, payload,
+                 headers = list(`api-key` = api_key))
 }
+
+# first request gives the total, so we don't guess the range
+first <- get_document_page(0)
+total <- first[["@odata.count"]]
 
 get_primary_document_type <- function(x){
   priority <- c("RECOVERY_STRATEGY", "ACTION_PLAN", "MANAGEMENT_PLAN",
@@ -33,12 +31,12 @@ get_primary_document_type <- function(x){
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
-
 # download entire index
 documents_raw <- purrr::map_dfr(
-  seq(0, 3800, by = 100),
-  get_document_page)
+  seq(0, total - 1, by = 100),
+  function(skip) get_document_page(skip)$value)
+
+stopifnot(nrow(documents_raw) == total)
 
 attachment_info <- purrr::map_dfr(
   seq_len(nrow(documents_raw)),
@@ -60,9 +58,6 @@ attachment_info <- purrr::map_dfr(
                 attachment_title = attachmentTitle,
                 attachment_date = attachmentPublicationDate,file, html)})
 
-attachment_info <- attachment_info %>%
-  mutate(attachment_title = clean_html(attachment_title))
-
 # build urls
 file_base <- "https://ecprccsarstacct.z9.web.core.windows.net/files/"
 attachment_info <- attachment_info %>%
@@ -80,10 +75,8 @@ species_documents <- documents_raw %>%
            purrr::map_chr(documentTypeId, get_primary_document_type))
 
 species_documents <- species_documents %>%
-  mutate(across(c(documentTitle, documentDescription), clean_html))
-
-species_documents <- species_documents %>%
-  mutate(across(where(is.character), clean_html))
+  mutate(across(c(documentTitle, documentDescription, attachment_title),
+                clean_html))
 
 # build document type summary
 document_types <- species_documents %>%
@@ -95,19 +88,6 @@ species_document_summary <- species_documents %>%
   distinct(species_id, document_id) %>%
   count(species_id, name = "n_documents") %>%
   left_join(species_master, by = c("species_id" = "id"))
-
-## checks
-#document_types %>%
-#  count(documentTypeId, sort = TRUE) %>%
-#  print(n = 33)
-#
-#species_documents %>%
-#  count(primary_document_type,sort = TRUE)
-#
-#species_master %>%
-#  anti_join(species_documents %>% distinct(species_id), 
-#            by = c("id" = "species_id")) %>%
-#  count(sara_status,sort = TRUE)
 
 species_documents <- species_documents %>%
   mutate(documentTypeId = purrr::map_chr(documentTypeId, ~ paste(.x, collapse = "; ")))
@@ -156,17 +136,11 @@ species_documents_export <- species_documents_export %>%
   ungroup() %>%
   select(-is_proposed)
 
-species_documents_export %>%
-  filter(grepl("proposed", attachment_title, ignore.case = TRUE)) %>%
-  count(planning_document_type, sort = TRUE)
-
 write_csv(species_documents_export, "data_processed/all_species_documents.csv")
 #write_csv(species_document_summary, "data_processed/all_species_document_summary.csv")
 
 message(
   paste0(
     "Document extraction complete.\n",
-    "- Species-document records: ", nrow(species_documents_export), "\n",
-    "- Unique documents: ", n_distinct(species_documents_export$document_id), "\n",
-    "- Species with documents: ", nrow(species_document_summary), "\n",
-    "- Files written: all_species_documents.csv, all_species_document_summary.csv"))
+    "- Species with documents: ", n_distinct(species_documents_export$species_id), "\n",
+    "- File written: all_species_documents.csv"))

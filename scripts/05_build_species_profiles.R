@@ -1,7 +1,7 @@
-# read in master
-species_master <- readRDS("data_processed/all_species_master.rds")
+source("scripts/00_setup.R")
 
-# moving to all species
+species_master <- readRDS("data_processed/all_species_master.rds")
+raw_species    <- readRDS("data_processed/all_species_raw.rds")
 species_profiles <- purrr::map2_dfr(raw_species$id, raw_species$profiles, extract_profile)
 
 # clean this up
@@ -23,57 +23,5 @@ species_profiles_clean <- species_profiles_clean %>%
 species_profiles_clean <- species_profiles_clean %>%
   relocate(id, record_name, common_name, scientific_name, sara_status, cosewic_status)
 
-# combine data
-species_full <- all_species %>%
-  left_join(species_profiles_clean, by = "id")
-
-## search for lists
-#list_cols <- names(species_full)[
-#  sapply(species_full, is.list)]
-#list_cols
-#
-## remove lists
-species_full_export <- species_full %>%
-  select(-profiles)
-
-species_full_export <- species_full_export %>%
-  mutate(range_text = sapply(ranges, function(x) paste(x, collapse = "; "))) %>%
-  select(-ranges)
-
-# change to sentence case rather than all caps
-species_full_export <- species_full_export %>%
-  mutate(across(c(
-    cosewicStatusId, legalStatusId, legalScheduleId, statusChange), ~ .x %>%
-      str_replace_all("_", " ") %>% str_to_title()))
-
 # save data
-write.csv(species_profiles_clean, "data_processed/all_species_profiles.csv")
-#write.csv(species_full_export, "data_processed/all_species_full.csv")
-
-## quick checks
-#species_full_export %>%
-#  count(legalStatusId, sort = TRUE)
-#
-#species_full_export %>%
-#  summarise(
-#    species = n(),
-#    profiles = sum(!is.na(description)))
-#
-#species_full_export %>%
-#  filter(!is.na(threats) ) %>%
-#  select(common_name, threats) %>%
-#  slice(2)
-#colnames(species_full_export)
-#
-#profile_presence <- species_profiles %>%
-#  summarise(
-#    description = sum(!is.na(description)),
-#    population = sum(!is.na(population)),
-#    habitat = sum(!is.na(habitat)),
-#    biology = sum(!is.na(biology)),
-#    threats = sum(!is.na(threats)),
-#    critical_habitat = sum(!is.na(critical_habitat)),
-#    federal_protection = sum(!is.na(federal_protection)),
-#    other_protection = sum(!is.na(other_protection))
-#  )
-#profile_presence
+write.csv(species_profiles_clean, "data_processed/all_species_profiles.csv", row.names = FALSE)

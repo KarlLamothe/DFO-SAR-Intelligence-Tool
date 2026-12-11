@@ -12,35 +12,17 @@
 #   csas_publications
 #   species_aliases
 #   matches
+
+source('scripts/00_setup.R')
+
 #===============================================================================
 # Helper Functions
 #===============================================================================
-
-# Remove HTML tags from API text fields
-clean_html <- function(x) {
-  ifelse(is.na(x), NA_character_, x |>
-      gsub("<[^>]+>", "", x = _) |>
-      trimws())
-}
-
 # Download a single page of CSAS publications
-get_csas_page <- function(page_index = 0, max_attempts = 5) {
+get_csas_page <- function(page_index = i) {
   url <- paste0("https://csas-scas-api.dfo-mpo.gc.ca/api/publication?",
-                "pageIndex=", page_index, "&pageSize=100", "&language=En")
-  attempt <- 1
-  while (attempt <= max_attempts) {
-    result <- tryCatch(fromJSON(url)$items, error = function(e) NULL)
-    if (!is.null(result)) {
-      return(result)
-    }
-    message(sprintf("Page %s failed (attempt %s/%s). Retrying...",
-                    page_index, attempt, max_attempts))
-    Sys.sleep(3)
-    attempt <- attempt + 1
-  }
-  
-  stop(sprintf("Failed to download page %s after %s attempts.",
-               page_index, max_attempts))
+                "pageIndex=", page_index, "&pageSize=100&language=En")
+  http_get_json(url)$items
 }
 
 # Helper to get URLS
@@ -70,8 +52,8 @@ message("Downloading CSAS publications...")
 
 all_csas <- map_dfr(0:(page_count - 1),
                     function(i){
-                      Sys.sleep(0.5)
-                      get_csas_page(page_index = i, max_attempts = 5)})
+                      get_csas_page(page_index = i)
+                      })
 
 message(sprintf("Downloaded %s publications.", nrow(all_csas)))
 
@@ -111,7 +93,6 @@ all_species <- readRDS("data_processed/all_species_master.rds")
 #===============================================================================
 # Reformat previous names
 #===============================================================================
-
 # reformat previous common names
 extract_previous_names <- function(x){
   if(is.na(x) || x == "" || x == "character(0)"){
@@ -205,30 +186,7 @@ species_aliases <- bind_rows(
 # Species-Publication Matching
 #===============================================================================
 
-matches <- map_dfr(
-  seq_len(nrow(species_aliases)),
-  function(i) {
-    alias <- species_aliases$alias[i]
-    hits <- csas_publications %>%
-      filter(str_detect(search_text, fixed(str_to_lower(alias))))
-    if (nrow(hits) == 0) {
-      return(NULL)
-    }
-    hits %>%
-      mutate(species_id = species_aliases$species_id[i],
-             species_name = species_aliases$species_name[i],
-             matched_alias = alias,
-             alias_source = species_aliases$alias_source[i])})
-
-#===============================================================================
-# Assign Match Confidence
-#===============================================================================
-
-matches <- matches %>%
-  mutate(confidence = case_when(
-    alias_source %in% c("cosewic_scientific", "legal_scientific", "previous_scientific") ~ "High",
-    alias_source %in% c("common", "cosewic_common", "legal_common","previous_common") ~ "Medium",
-    TRUE ~ "Low"))
+matches <- match_aliases(csas_publications, species_aliases)
 
 #===============================================================================
 # Species-at-Risk Publication Flags
