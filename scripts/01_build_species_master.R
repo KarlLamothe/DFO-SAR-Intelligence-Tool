@@ -16,6 +16,9 @@ all_species <- purrr::map_dfr(
 
 stopifnot(nrow(all_species) == total)
 
+stopifnot("SAR_ENDPOINT returned the wrong data (no cosewicPopulation column)" =
+            "cosewicPopulation" %in% names(all_species))
+
 # Build record names
 all_species <- all_species %>%
   mutate(recordName = case_when(
