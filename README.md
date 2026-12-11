@@ -180,16 +180,13 @@ Data are derived from:
 
 ## Running the App
 
-Download the Tool as a Zip file to your local machine. Extract the files. Open the run_app.R script. Install the required packages if needed and run:
+Download the tool as a ZIP file, extract it, and open `DFO-SAR-Intelligence-Tool.Rproj` in RStudio. Install the required packages if needed, then run from the project root:
 
 ```r
-library(shiny)
-library(dplyr)
-library(DT)
-library(bslib)
-
-runApp("app/app.R")
+shiny::runApp("app")
 ```
+
+The app reads prepared data from `app/data/`, so no API access is needed to run it.
 
 ## Project Structure
 
@@ -210,10 +207,6 @@ DFO-SAR-Intelligence-Tool/
 |   |
 │   └── www/
 |       └── images/
-|           ├── acadian_flycatcher.jpg
-|           ├── acuteleaf_small_limestone_moss.jpg
-|           ├── ...
-|           └── yukon_wild_buckwheat.jpg
 │
 ├── data_processed/
 │   ├── all_science_publications.csv
@@ -246,10 +239,19 @@ DFO-SAR-Intelligence-Tool/
 └── run_app.R
 
 ```
-## Important Note
+## Data Refresh
 
-- The application includes instructions for refreshing the source data. Access to the source API is required and credentials are not distributed with this repository. Configure the required environment variables prior to running the refresh workflow.
-- Data are refreshed periodically from the source API. Update frequency is not fixed and will depend on the availability of new information and maintenance capacity. Please contact Karl Lamothe if you wish to have the data updated.
+Data are refreshed automatically by a GitHub Actions workflow (`.github/workflows/refresh.yml`) on the 1st and 15th of each month. It runs `refresh_data.R`, which executes the scripts in `scripts/` in order and commits the updated files in `app/data/`. The workflow can also be started manually from the repository's **Actions** tab.
+
+To run the refresh locally, set these environment variables (for example in `.Renviron`) and run `source("refresh_data.R")`:
+
+| Variable | Purpose |
+|---|---|
+| `SAR_API_KEY` | API key for the Species at Risk Public Registry |
+| `SAR_ENDPOINT` | Species index endpoint |
+| `SAR_DOCUMENT_ENDPOINT` | Document index endpoint |
+
+Credentials are not distributed with this repository. On GitHub they are stored as encrypted repository secrets.
 
 ## Known Limitations
 
