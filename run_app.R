@@ -17,3 +17,5 @@ library(shiny)
 library(dplyr)
 library(DT)
 library(bslib)
+
+shiny::runApp("app")
