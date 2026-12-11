@@ -58,6 +58,15 @@ jobs:
             txt <- content(r, "text", encoding = "UTF-8")
             cat("body (first 200 chars):", substr(gsub(k, "<key>", txt, fixed = TRUE), 1, 200), "\n")'
       
+            - name: Probe species endpoint
+        run: |
+          Rscript -e '
+            source("scripts/00_setup.R")
+            x <- get_species_page <- http_post_json(endpoint,
+              list(count = TRUE, search = "*", top = 1), headers = list(`api-key` = api_key))
+            cat("count:", x[["@odata.count"]], "\n")
+            cat("columns:", paste(names(x$value), collapse = ", "), "\n")'
+      
       - name: Refresh data
         run: Rscript refresh_data.R
 
