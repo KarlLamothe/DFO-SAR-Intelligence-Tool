@@ -42,7 +42,10 @@ jobs:
             any::readr
             any::htmltools
             any::stringi
-
+      - name: Check secrets
+        run: |
+          Rscript -e 'for (v in c("SAR_API_KEY","SAR_ENDPOINT","SAR_DOCUMENT_ENDPOINT")) { x <- Sys.getenv(v); cat(v, ": length", nchar(x), "| starts https:", startsWith(x, "https://"), "| has whitespace:", grepl("\\s", x), "\n") }'
+      
       - name: Refresh data
         run: Rscript refresh_data.R
 

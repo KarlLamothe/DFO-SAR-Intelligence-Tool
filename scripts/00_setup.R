@@ -33,8 +33,15 @@ suppressPackageStartupMessages({
 options(scipen=999) # Remove scientific notation
 
 # Obtain an API key from the source website or API provider
-api_key <- Sys.getenv("SAR_API_KEY")
-endpoint <- Sys.getenv("SAR_ENDPOINT")
-document_endpoint <- Sys.getenv("SAR_DOCUMENT_ENDPOINT")
+api_key           <- trimws(Sys.getenv("SAR_API_KEY"))
+endpoint          <- trimws(Sys.getenv("SAR_ENDPOINT"))
+document_endpoint <- trimws(Sys.getenv("SAR_DOCUMENT_ENDPOINT"))
+
+stopifnot(
+  "SAR_API_KEY is not set"           = nzchar(api_key),
+  "SAR_ENDPOINT is not a valid URL"  = grepl("^https://", endpoint),
+  "SAR_DOCUMENT_ENDPOINT is not a valid URL" = grepl("^https://", document_endpoint))
+
+
 
 source("scripts/00_helpers.R")
