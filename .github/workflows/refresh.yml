@@ -1,3 +1,21 @@
+name: Monthly data refresh
+
+on:
+  schedule:
+    - cron: "0 6 1,15 * *"    # 06:00 UTC on the 1st and 15th of each month
+  workflow_dispatch:         # lets you run it manually from the Actions tab
+
+permissions:
+  contents: write            # needed to commit the refreshed data
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SAR_API_KEY: ${{ secrets.SAR_API_KEY }}
+      SAR_ENDPOINT: ${{ secrets.SAR_ENDPOINT }}
+      SAR_DOCUMENT_ENDPOINT: ${{ secrets.SAR_DOCUMENT_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
 
