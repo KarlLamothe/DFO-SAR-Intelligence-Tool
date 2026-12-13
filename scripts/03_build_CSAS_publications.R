@@ -70,31 +70,37 @@ stopifnot(n_before == total_count)   # every listed row was fetched
 message(sprintf("Downloaded %s publications.", nrow(all_csas)))
 
 #===============================================================================
-# Extract Meeting Titles
+# Extract Meeting Titles (all meetings, English and French)
 #===============================================================================
 
-meeting_titles <- map_chr(
-  all_csas$associatedMeetingInfo,
-  function(x) {
-    if (length(x) == 0) {
-      return(NA_character_)
-    }
-    x$meetingTitle$english[1]
+collapse_titles <- function(info, field) {
+  map_chr(info, function(x) {
+    if (length(x) == 0) return(NA_character_)
+    v <- unique(na.omit(x$meetingTitle[[field]]))
+    if (length(v) == 0) NA_character_ else paste(v, collapse = " | ")
   })
+}
+
+meeting_titles    <- collapse_titles(all_csas$associatedMeetingInfo, "english")
+meeting_titles_fr <- collapse_titles(all_csas$associatedMeetingInfo, "french")
+
+title_fr <- normalize_text(clean_html(all_csas$title$french))
 
 #===============================================================================
 # Build Publication Database
 #===============================================================================
 
 csas_publications <- tibble(
-  publication_id = all_csas$id,
+  publication_id     = all_csas$id,
   publication_number = all_csas$publicationNumber,
-  publication_date = as.Date(all_csas$publishedDate),
-  publication_year = all_csas$publishedYear,
-  publication_type = all_csas$series$title$english,
-  title = normalize_text(clean_html(all_csas$title$english)),
-  meeting_title = normalize_text(clean_html(meeting_titles))) %>%
-  mutate(search_text = str_to_lower(paste(title, meeting_title)))
+  publication_date   = as.Date(all_csas$publishedDate),
+  publication_year   = all_csas$publishedYear,
+  publication_type   = all_csas$series$title$english,
+  title              = normalize_text(clean_html(all_csas$title$english)),
+  meeting_title      = normalize_text(clean_html(meeting_titles))) %>%
+  mutate(search_text = str_to_lower(paste(
+    title, meeting_title, title_fr,
+    normalize_text(clean_html(meeting_titles_fr)))))
 
 #===============================================================================
 # Load Species Data
@@ -233,36 +239,47 @@ pdf_candidates <- bind_rows(
     select(publication_id)) %>%
   distinct()
 
-get_csas_pdf <- function(publication_id){
-  out <- tryCatch({
-    x <- jsonlite::fromJSON(
-      paste0("https://csas-scas-api.dfo-mpo.gc.ca/api/publication/", publication_id))
-    docs <- x$publicationDocuments
-    if(is.null(docs) || nrow(docs) == 0){
-      return(NA_character_)
-    }
-    pdf <- docs$pdfUrl[1]
-    if(length(pdf) == 0 || pdf == ""){
-      NA_character_
-    } else {
-      pdf
-    }
-  },
-  error = function(e) NA_character_)
-  out
+get_csas_pdf <- function(publication_id) {
+  x <- tryCatch(
+    http_get_json(paste0("https://csas-scas-api.dfo-mpo.gc.ca/api/publication/",
+                         publication_id)),
+    error = function(e) NULL)
+  if (is.null(x)) return(list(ok = FALSE, pdf_url = NA_character_))
+  
+  docs <- x$publicationDocuments
+  pdf <- if (is.data.frame(docs) && nrow(docs) > 0 && "pdfUrl" %in% names(docs)) {
+    docs$pdfUrl[1]
+  } else NA_character_
+  if (length(pdf) == 0 || is.na(pdf) || pdf == "") pdf <- NA_character_
+  
+  list(ok = TRUE, pdf_url = pdf)
 }
 
-# NOTE: THIS WILL TAKE TIME
-pdf_lookup <- purrr::map_dfr(
-  seq_along(pdf_candidates$publication_id),
-  function(i){
-    if(i %% 50 == 0){
-      message(sprintf("%s / %s", i,nrow(pdf_candidates)))
-    }
-    tibble(publication_id = pdf_candidates$publication_id[i],
-           pdf_url = get_csas_pdf(pdf_candidates$publication_id[i]))
-  }
-)
+cache_path <- "data_processed/csas_pdf_lookup.rds"
+cached <- if (file.exists(cache_path)) {
+  readRDS(cache_path)
+} else {
+  tibble(publication_id = character(), pdf_url = character())
+}
+
+todo <- setdiff(pdf_candidates$publication_id, cached$publication_id)
+message(sprintf("PDF lookup: %s cached, %s to fetch.", nrow(cached), length(todo)))
+
+fetched <- bind_rows(
+  tibble(publication_id = character(), pdf_url = character(), ok = logical()),
+  purrr::map_dfr(seq_along(todo), function(i) {
+    if (i %% 50 == 0) message(sprintf("%s / %s", i, length(todo)))
+    Sys.sleep(0.2)
+    res <- get_csas_pdf(todo[i])
+    tibble(publication_id = todo[i], pdf_url = res$pdf_url, ok = res$ok)
+  }))
+
+message(sprintf("PDF lookup: %s failed and will be retried next run.",
+                sum(!fetched$ok)))
+
+pdf_lookup <- bind_rows(cached, fetched %>% filter(ok) %>% select(-ok)) %>%
+  distinct(publication_id, .keep_all = TRUE)
+saveRDS(pdf_lookup, cache_path)
 
 csas_publications <- csas_publications %>%
   left_join(pdf_lookup, by = "publication_id")
