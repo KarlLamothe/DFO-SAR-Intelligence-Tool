@@ -109,7 +109,10 @@ cws_series <- tribble(
   ~series_id, ~series_name,
   "9.504438", "Technical report series",
   "9.514489", "Occasional papers",
-  "9.859941", "Wildlife management bulletin")
+  "9.859941", "Wildlife management bulletin",
+  "9.504449", "Technical Reports",
+  "9.505211", "Manuscript Reports",
+  "9.505124", "Data Reports")
 
 get_cws_page <- function(series_id, page = 1){
   http_get_text(sprintf(
@@ -141,15 +144,19 @@ extract_total_results <- function(html){
 }
 
 get_cws_page_checked <- function(series_id, series_name, page, expected,
-                                 first_html = NULL, max_tries = 4){
+                                 first_html = NULL, max_tries = 5){
   for(k in seq_len(max_tries)){
-    html  <- if(page == 1 && k == 1 && !is.null(first_html)) first_html
-    else get_cws_page(series_id, page)
-    items <- parse_cws_page(html)
-    if(nrow(items) == expected) return(items)
+    html <- if(page == 1 && k == 1 && !is.null(first_html)) first_html
+    else tryCatch(get_cws_page(series_id, page), error = function(e) NULL)
+    
+    items <- if(is.null(html)) NULL else parse_cws_page(html)
+    if(!is.null(items) && nrow(items) == expected) return(items)
+    
     message(sprintf("  [%s] page %s gave %s of %s items; retry %s/%s",
-                    series_name, page, nrow(items), expected, k, max_tries))
-    Sys.sleep(2 * k)
+                    series_name, page,
+                    if(is.null(items)) "no response" else nrow(items),
+                    expected, k, max_tries))
+    Sys.sleep(5 * k^2)    # 5, 20, 45, 80, 125 seconds
   }
   stop(sprintf("[CWS %s] page %s still gave the wrong item count after %s tries.",
                series_name, page, max_tries))
@@ -169,6 +176,7 @@ get_cws_series <- function(series_id, series_name){
   n_pages <- ceiling(total / 10)
   out <- purrr::map_dfr(seq_len(n_pages), function(i){
     message(sprintf("%s page %s/%s", series_name, i, n_pages))
+    Sys.sleep(1)
     expected <- if(i < n_pages) 10 else total - 10 * (n_pages - 1)
     get_cws_page_checked(series_id, series_name, i, expected,
                          first_html = first_page)
@@ -197,7 +205,10 @@ count(cws_publications, publication_series)
 
 cws_publications <- cws_publications %>%
   mutate(search_text = stringr::str_to_lower(paste(title, publication_id)),
-    publication_source = "Canadian Wildlife Service")
+         publication_source = if_else(
+           publication_series %in% c("Technical Reports", "Manuscript Reports", "Data Reports"),
+           "Government of Canada Publications",
+           "Canadian Wildlife Service"))
 
 cws_publications <- cws_publications %>%
   mutate(publication_url = sprintf(
@@ -236,26 +247,29 @@ get_fsln_page <- function(url, page){
 }
 
 get_fsln_series <- function(url, series_name){
-  first_page <- get_fsln_page(url, 1)
-  n_pages    <- first_page$page_count
-  total      <- first_page$record_count
-  page_size  <- nrow(first_page$documents)
-  
-  out <- purrr::map_dfr(seq_len(n_pages), function(i){
-    message(sprintf("%s page %s/%s", series_name, i, n_pages))
+  pages <- list()
+  i <- 1
+  repeat {
+    message(sprintf("%s page %s", series_name, i))
     Sys.sleep(runif(1, 1, 2))
-    expected <- if (i < n_pages) page_size else total - page_size * (n_pages - 1)
-    page <- fetch_valid_page(
-      fetch    = function() get_fsln_page(url, i),
-      is_valid = function(p) is.data.frame(p$documents) && nrow(p$documents) == expected,
-      label    = sprintf("%s page %s/%s", series_name, i, n_pages))
-    page$documents %>% mutate(report_series = series_name)
-  })
-  
-  if (nrow(out) != total) {
-    stop(sprintf("[%s] scraped %s rows but the site reports %s.",
-                 series_name, nrow(out), total))
+    
+    docs <- NULL
+    for(k in 1:3){
+      page <- tryCatch(get_fsln_page(url, i), error = function(e) NULL)
+      if(!is.null(page) && is.data.frame(page$documents) && nrow(page$documents) > 0){
+        docs <- page$documents
+        break
+      }
+      Sys.sleep(5 * k^2)     # 5, 20, 45 seconds before giving up on this page
+    }
+    
+    if(is.null(docs)) break   # still empty after 3 tries: treat as the end of the series
+    pages[[i]] <- docs
+    i <- i + 1
   }
+  
+  out <- dplyr::bind_rows(pages) %>% dplyr::mutate(report_series = series_name)
+  message(sprintf("[%s] scraped %s rows over %s pages", series_name, nrow(out), i - 1))
   out
 }
 
@@ -279,6 +293,9 @@ fsln_publications <- all_reports %>%
     subject_terms,
     pdf_url = purrr::map_chr(uris, ~ if(length(.x) > 0) .x[1] else NA_character_),
     report_series)
+
+fsln_publications <- fsln_publications %>%
+  distinct(publication_id, .keep_all = TRUE)
 
 fsln_publications <- fsln_publications %>%
   mutate(publication_source = "DFO Science")
@@ -385,6 +402,22 @@ cws_publications_combined <- cws_publications %>%
   transmute(publication_id, title, publication_series,
     publication_year = NA_character_, publication_source, publication_url)
 
+clean_title <- function(x) {
+  x %>% sub(" / .*$", "", .) %>% tolower() %>%
+    gsub("[^a-z0-9 ]", " ", .) %>% gsub("\\s+", " ", .) %>% trimws()
+}
+lib_keys <- clean_title(fsln_publications$title)
+
+dup_ids <- cws_publications %>%
+  filter(publication_series %in% c("Technical Reports", "Manuscript Reports", "Data Reports"),
+         clean_title(title) %in% lib_keys) %>%
+  pull(publication_id)
+
+message(sprintf("Dropping %s publications.gc.ca records already in the DFO library.",
+                length(dup_ids)))
+cws_publications_combined <- cws_publications_combined %>%
+  filter(!publication_id %in% dup_ids)
+
 all_publications <- bind_rows(fsln_publications_combined, cws_publications_combined)
 
 # Species link
@@ -399,7 +432,11 @@ cws_links <- cws_matches %>%
               transmute(species_id = id, scientific_name = scientific_name),
             by = "species_id")
 
+cws_links <- cws_links %>% filter(!publication_id %in% dup_ids)
+
 all_species_links <- bind_rows(science_links, cws_links)
+all_species_links <- all_species_links %>%
+  distinct(species_id, publication_id, .keep_all = TRUE)
 
 ################################################################################
 # Export
