@@ -158,8 +158,9 @@ get_cws_page_checked <- function(series_id, series_name, page, expected,
                     expected, k, max_tries))
     Sys.sleep(5 * k^2)    # 5, 20, 45, 80, 125 seconds
   }
-  stop(sprintf("[CWS %s] page %s still gave the wrong item count after %s tries.",
-               series_name, page, max_tries))
+  warning(sprintf("[CWS %s] page %s still gave the wrong item count after %s tries; skipping for now.",
+                  series_name, page, max_tries))
+  NULL
 }
 
 get_cws_series <- function(series_id, series_name){
@@ -174,25 +175,41 @@ get_cws_series <- function(series_id, series_name){
                  series_name))
   }
   n_pages <- ceiling(total / 10)
-  out <- purrr::map_dfr(seq_len(n_pages), function(i){
+  expected_for <- function(i) if(i < n_pages) 10 else total - 10 * (n_pages - 1)
+  
+  pages <- purrr::map(seq_len(n_pages), function(i){
     message(sprintf("%s page %s/%s", series_name, i, n_pages))
     Sys.sleep(1)
-    expected <- if(i < n_pages) 10 else total - 10 * (n_pages - 1)
-    get_cws_page_checked(series_id, series_name, i, expected,
+    get_cws_page_checked(series_id, series_name, i, expected_for(i),
                          first_html = first_page)
   })
+  
+  failed <- which(purrr::map_lgl(pages, is.null))
+  if(length(failed) > 0){
+    message(sprintf("[%s] retrying %s failed pages after a 60s pause", series_name, length(failed)))
+    Sys.sleep(60)
+    for(i in failed){
+      Sys.sleep(2)
+      pages[[i]] <- get_cws_page_checked(series_id, series_name, i, expected_for(i))
+    }
+  }
+  
+  missing <- sum(purrr::map_lgl(pages, is.null))
+  if(missing > max(3, 0.02 * n_pages)){
+    stop(sprintf("[CWS %s] %s of %s pages could not be fetched.", series_name, missing, n_pages))
+  }
+  if(missing > 0){
+    warning(sprintf("[CWS %s] %s pages missing; the next refresh will fill them in.",
+                    series_name, missing))
+  }
+  
+  out <- purrr::list_rbind(pages)
   
   if(anyDuplicated(out$publication_id)){
     stop(sprintf("[CWS %s] duplicate publication IDs across pages; the site paging is unstable.",
                  series_name))
   }
-  
-  out <- out %>% dplyr::mutate(publication_series = series_name)
-  if(nrow(out) != total){
-    stop(sprintf("[CWS %s] scraped %s rows but the site reports %s.",
-                 series_name, nrow(out), total))
-  }
-  out
+  dplyr::mutate(out, publication_series = series_name)
 }
 
 #===============================================================================
