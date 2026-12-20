@@ -193,6 +193,10 @@ The app reads prepared data from `app/data/`, so no API access is needed to run 
 ```text
 DFO-SAR-Intelligence-Tool/
 │
+├── .github/
+|       └── workflows/
+|              └── refresh.yml
+│
 ├── app/
 │   ├── app.R
 |   |
@@ -241,7 +245,7 @@ DFO-SAR-Intelligence-Tool/
 ```
 ## Data Refresh
 
-Data are refreshed automatically by a GitHub Actions workflow (`.github/workflows/refresh.yml`) on the 1st and 15th of each month. It runs `refresh_data.R`, which executes the scripts in `scripts/` in order and commits the updated files in `app/data/`. The workflow can also be started manually from the repository's **Actions** tab.
+Data are refreshed automatically by a GitHub Actions workflow (`.github/workflows/refresh.yml`) on the 1st and 15th of each month. It runs `refresh_data.R`, which executes the scripts in `scripts/` in order and commits the updated files in `app/data/`.
 
 To run the refresh locally, set these environment variables (for example in `.Renviron`) and run `source("refresh_data.R")`:
 
