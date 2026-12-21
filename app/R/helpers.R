@@ -112,3 +112,17 @@ update_record_choices <- function(session, current_record, output_record, specie
   }
   updateSelectInput(session, output_record, choices = records, selected = selected_record)
 }
+
+# Turns a status such as "Endangered" into a coloured badge. Unknown or missing
+# statuses get a grey badge so the layout doesn't change.
+status_badge <- function(x){
+  x <- x[1]
+  if(is.na(x) || x == "") return(tags$span(class = "badge-na", "None"))
+  cls <- switch(x,
+                "Endangered"      = "status-endangered",
+                "Threatened"      = "status-threatened",
+                "Extirpated"      = "status-extirpated",
+                "Special Concern" = "status-special",
+                "badge-na")
+  tags$span(class = cls, x)
+}

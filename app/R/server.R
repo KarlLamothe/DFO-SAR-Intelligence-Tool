@@ -216,9 +216,9 @@ server <- function(input, output, session){
                     href = species_url,target = "_blank")),
       
       tags$div(tags$b("Designatable Unit: "), sp$record_name),
-      tags$div(tags$b("SARA Schedule 1 Status: "), sp$sara_status, style = "margin-top:4px;"),
+      tags$div(tags$b("SARA Schedule 1 Status: "), status_badge(sp$sara_status), style = "margin-top:4px;"),
       tags$div(tags$b("Listing Status: "), sp$listing_status, style = "margin-top:4px;"),
-      tags$div(tags$b("COSEWIC Status: "), sp$cosewic_status, style = "margin-top:4px;"),
+      tags$div(tags$b("COSEWIC Status: "), status_badge(sp$cosewic_status), style = "margin-top:4px;"),
       tags$div(tags$b("Range: "), sp$range_text, style = "margin-top:4px;"))
     
     if (!has_image) {

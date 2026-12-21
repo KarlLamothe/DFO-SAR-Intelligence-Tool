@@ -1,0 +1,196 @@
+.small-box {
+  text-align: center;
+}
+.small-box h3 {
+  font-size: 32px;
+  font-weight: bold;
+}
+.small-box p {
+  font-size: 18px;
+}
+table.dataTable a:hover {
+text-decoration: underline;
+color: #0a58ca;
+background-color: #f8f9fa;
+font-weight: 500;
+}
+table.dataTable tbody tr:hover {
+background-color: #f5f9ff !important;
+}
+table.dataTable.stripe tbody tr.odd {
+background-color: #fafafa;
+}
+table.dataTable thead th {
+font-weight: 700;
+}
+.badge-yes {
+background-color: #d4edda;
+color: #155724;
+padding: 5px 12px;
+border-radius: 14px;
+font-size: 12px;
+font-weight: 700;
+}
+.badge-no {
+background-color: #f8d7da;
+color: #721c24;
+padding: 5px 12px;
+border-radius: 14px;
+font-size: 12px;
+font-weight: 700;
+}
+.threat-card {
+background-color: #f8f9fa;
+border: 1px solid #d0d7de;
+border-radius: 8px;
+padding: 12px;
+box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+margin-bottom: 15px;
+}
+.form-group {
+margin-bottom: 10px;
+}
+.status-endangered {
+background-color: #f8d7da;
+color: #721c24;
+padding: 4px 10px;
+border-radius: 12px;
+font-size: 12px;
+font-weight: 600;
+white-space: nowrap;
+}
+.status-threatened {
+background-color: #fff3cd;
+color: #856404;
+padding: 4px 10px;
+border-radius: 12px;
+font-size: 12px;
+font-weight: 600;
+white-space: nowrap;
+}
+.status-extirpated {
+background-color: #e2d9f3;
+color: #5a3e8c;
+padding: 4px 10px;
+border-radius: 12px;
+font-size: 12px;
+font-weight: 600;
+white-space: nowrap;
+}
+.status-special {
+background-color: #d1ecf1;
+color: #0c5460;
+padding: 4px 10px;
+border-radius: 12px;
+font-size: 12px;
+font-weight: 600;
+white-space: nowrap;
+}
+.recovery-card {
+border-radius: 8px;
+padding: 12px;
+text-align: center;
+min-height: 120px;
+}
+.recovery-card h3 {
+ margin-top: 5px;
+ margin-bottom: 5px;
+}
+.recovery-card p {
+ margin-bottom: 0;
+ font-weight: 500;
+}
+.footer-card {
+padding:15px;
+max-width: 700px;
+font-size:0.9em;
+}
+.card-title {
+color: #2c5aa0;
+font-weight: 600;
+}
+.badge-na {
+background-color: #e9ecef;
+color: #495057;
+padding: 5px 12px;
+border-radius: 14px;
+font-size: 12px;
+font-weight: 700;
+}
+.content-card {
+background:white;
+border:1px solid #dee2e6;
+border-radius:10px;
+padding:20px;
+margin-bottom:15px;
+}
+.nav-pills .nav-link {
+color: #2c5aa0 !important;
+}
+.nav-pills .nav-link:hover {
+background-color: #eef4ff;
+}
+.nav-pills .nav-link.active {
+background-color: #2c5aa0;
+font-weight: 700 !important;
+color:white !important;
+border-radius: 8px;}
+.stat-card {
+  background: white;
+  border: 1px solid #dee2e6;
+  border-top: 4px solid #2c5aa0;
+  border-radius: 10px;
+  padding: 16px;
+  text-align: center;
+  margin-bottom: 15px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+}
+.stat-number {
+  font-size: 34px;
+  font-weight: 700;
+  color: #2c5aa0;
+  line-height: 1.1;
+}
+.stat-label {
+  color: #6c757d;
+  font-size: 14px;
+  margin-top: 4px;
+}
+.start-card {
+  background: white;
+  border: 1px solid #dee2e6;
+  border-radius: 10px;
+  padding: 16px;
+  height: calc(100% - 15px);
+  margin-bottom: 15px;
+}
+.start-card h5 {
+  color: #2c5aa0;
+  font-weight: 600;
+}
+.start-card p {
+  color: #495057;
+  font-size: 14px;
+  margin-bottom: 0;
+}
+.dashboard-wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.start-card:hover, .stat-card:hover {
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  transition: box-shadow 0.2s;
+}
+.app-footer {
+  color: #6c757d;
+  font-size: 13px;
+}
+.profile-card {
+  max-width: calc(100ch + 42px);   /* 100 characters of text + the card's padding and border */
+}
+.profile-card .shiny-text-output {
+  line-height: 1.65;
+}
+.content-card .card-title {
+  margin-bottom: 10px;
+}
