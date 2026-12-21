@@ -1,10 +1,27 @@
+################################################################################
+# 06_build_document_inventory.R
+#
+# PURPOSE
+#   Builds the list of official SAR Registry documents (recovery strategies,
+#   action plans, management plans, COSEWIC reports, etc.) for each species,
+#   with a download link and a simplified planning-document type.
+#
+# SOURCE   SAR Registry document search API (SAR_DOCUMENT_ENDPOINT)
+# READS    data_processed/all_species_master.rds     (from 02)
+# WRITES   data_processed/all_species_documents.csv
+# NEEDS    00_setup.R (http_post_json, parse_attachments, clean_html)
+# NOTES    One document can list several species and several attachments, so
+#          the output has one row per species x document x attachment.
+################################################################################
+
 source("scripts/00_setup.R")
 species_master <- readRDS("data_processed/all_species_master.rds")
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 # Helpers
+# Download the document index and define the helper that picks one main type per document
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
-# retrieve documents
+# Fetches one page of 100 documents (same API style as 01)
 get_document_page <- function(skip = 0, top = 100){
   payload <- list(count = TRUE, search = "*", searchMode = "all",
                   queryType = "full", skip = skip, top = top)
@@ -16,6 +33,8 @@ get_document_page <- function(skip = 0, top = 100){
 first <- get_document_page(0)
 total <- first[["@odata.count"]]
 
+# A document can have several types. Returns the most important one using the
+# priority list below (planning documents first, consultation last), or NA.
 get_primary_document_type <- function(x){
   priority <- c("RECOVERY_STRATEGY", "ACTION_PLAN", "MANAGEMENT_PLAN",
     "COSEWIC_ASSESSMENTS_AND_STATUS_REPORTS", "COSEWIC_ANNUAL_REPORTS",
@@ -30,14 +49,16 @@ get_primary_document_type <- function(x){
   hit[1]
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
-# download entire index
+# Download the whole index, then check the row count matches the total
 documents_raw <- purrr::map_dfr(
   seq(0, total - 1, by = 100),
   function(skip) get_document_page(skip)$value)
 
 stopifnot(nrow(documents_raw) == total)
 
+# Each document has attachments stored as JSON strings (see parse_attachments).
+# Flatten them to one row per attachment. Documents with no readable
+# attachments keep one row of NAs so they aren't lost.
 attachment_info <- purrr::map_dfr(
   seq_len(nrow(documents_raw)),
   function(i){
@@ -58,11 +79,14 @@ attachment_info <- purrr::map_dfr(
                 attachment_title = attachmentTitle,
                 attachment_date = attachmentPublicationDate,file, html)})
 
-# build urls
+# Attachment file names are relative; prepend the registry's file storage address
 file_base <- "https://ecprccsarstacct.z9.web.core.windows.net/files/"
 attachment_info <- attachment_info %>%
   mutate(document_url = paste0(file_base, file))
 
+# Join documents to their attachments, expand so each species the document
+# covers has its own row, keep only species in the master table, and add names,
+# statuses and the main document type.
 species_documents <- documents_raw %>%
   left_join(attachment_info, by = c("id" = "document_id")) %>%
   rename(document_id = id) %>%
@@ -74,21 +98,24 @@ species_documents <- documents_raw %>%
   mutate(primary_document_type = 
            purrr::map_chr(documentTypeId, get_primary_document_type))
 
+# Strip HTML from the text fields.
 species_documents <- species_documents %>%
   mutate(across(c(documentTitle, documentDescription, attachment_title),
                 clean_html))
 
-# build document type summary
+# build document type summary|
+# Diagnostic only; not saved or used later.
 document_types <- species_documents %>%
   select(document_id, documentTypeId) %>%
   unnest_longer(documentTypeId)
 
-# species document summary
+# Count of documents per species. Only used by the commented-out export below
 species_document_summary <- species_documents %>%
   distinct(species_id, document_id) %>%
   count(species_id, name = "n_documents") %>%
   left_join(species_master, by = c("species_id" = "id"))
 
+# documentTypeId is a list column; flatten to "A; B" text so it can be written to CSV
 species_documents <- species_documents %>%
   mutate(documentTypeId = purrr::map_chr(documentTypeId, ~ paste(.x, collapse = "; ")))
 
@@ -99,11 +126,14 @@ species_documents_export <- species_documents %>%
          documentDescription,documentCreateDate,attachment_title,
          attachment_date,document_url)
 
-## change to sentence case rather than all caps
+## change to title case rather than all caps
 species_documents_export <- species_documents_export %>%
   mutate(across(c(documentTypeId, primary_document_type), ~ .x %>%
       str_replace_all("_", " ") %>% str_to_title()))
 
+# Simplifies the document into a planning category, mainly from its attachment
+# title. Order matters: the first rule that matches wins, so "Recovery Strategy
+# and Action Plan" is tested before plain "Recovery Strategy" or "Action Plan".
 species_documents_export <- species_documents_export %>%
   mutate(planning_document_type = case_when(
       grepl(
@@ -127,8 +157,7 @@ species_documents_export <- species_documents_export %>%
       
       TRUE ~ NA_character_))
 
-# remove proposed planning documents when a non-proposed
-# version exists for the same species and document type
+# Drops "proposed" planning documents when a final version of the same type exists for the species.
 species_documents_export <- species_documents_export %>%
   mutate(is_proposed = grepl("proposed", attachment_title, ignore.case = TRUE)) %>%
   group_by(record_name, planning_document_type) %>%

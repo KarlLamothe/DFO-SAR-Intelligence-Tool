@@ -1,17 +1,21 @@
-#===============================================================================
-# CSAS Publications Extraction and SAR Species Matching
+################################################################################
+# 03_build_CSAS_publications.R
 #
-# Purpose:
-#   1. Download all CSAS publications from the CSAS API
-#   2. Build a searchable publication database
-#   3. Create species aliases from SAR Registry species records
-#   4. Match CSAS publications to SAR species
-#   5. Flag SAR-related CSAS publications (RPA, critical habitat, etc.)
+# PURPOSE
+#   Downloads every CSAS (Canadian Science Advisory Secretariat) publication,
+#   links each one to the species it mentions, flags those related to species
+#   at risk, and looks up PDF links.
 #
-# Outputs:
-#   csas_publications
-#   species_aliases
-#   matches
+# SOURCE   CSAS API (https://csas-scas-api.dfo-mpo.gc.ca/api/publication)
+# READS    data_processed/all_species_master.rds     (from 02)
+#          data_processed/csas_pdf_lookup.rds         (cache, optional)
+# WRITES   data_processed/csas_publications.csv
+#          data_processed/csas_species_links.csv
+#          data_processed/csas_pdf_lookup.rds         (cache)
+# NEEDS    00_setup.R (http_get_json, fetch_valid_page, match_aliases, clean_html)
+# NOTES    CSAS only has titles and meeting titles (no abstracts), so matching
+#          is on titles. The PDF cache means only new publications are looked up.
+################################################################################
 
 source('scripts/00_setup.R')
 
@@ -19,20 +23,15 @@ source('scripts/00_setup.R')
 # Helper Functions
 #===============================================================================
 # Download a single page of CSAS publications
-get_csas_page <- function(page_index = i) {
+# Fetches one page (100 items) of English-language publications
+get_csas_page <- function(page_index) {
   url <- paste0("https://csas-scas-api.dfo-mpo.gc.ca/api/publication?",
                 "pageIndex=", page_index, "&pageSize=100&language=En")
   http_get_json(url)$items
 }
 
-# Helper to get URLS
-get_csas_details <- function(publication_id) {
-  url <- paste0("https://csas-scas-api.dfo-mpo.gc.ca/api/publication/",
-    publication_id)
-  tryCatch(fromJSON(url), error = function(e) NULL)
-}
-
-# normalize the text
+# Cleans up text so matching is reliable: unifies unicode forms, 
+# turns non-breaking spaces into spaces, collapses whitespace
 normalize_text <- function(x) {
   x %>%
     stringi::stri_trans_nfkc() %>%   # normalize unicode
@@ -43,7 +42,9 @@ normalize_text <- function(x) {
 #===============================================================================
 # Download All CSAS Publications
 #===============================================================================
-
+# The API reports a page count, but pages are sometimes returned empty or short. 
+# fetch_valid_page() retries until a page is full (the last page may be short). 
+# Duplicates are dropped by id, then the row count is checked against the total the API reports.
 first <- http_get_json(
   "https://csas-scas-api.dfo-mpo.gc.ca/api/publication?pageIndex=0&pageSize=100&language=En")
 page_count  <- first$paginationInfo$pageCount
@@ -65,14 +66,18 @@ n_before <- nrow(all_csas)
 all_csas <- distinct(all_csas, id, .keep_all = TRUE)
 message(sprintf("CSAS: dropped %s duplicate rows returned by the API.",
                 n_before - nrow(all_csas)))
-stopifnot(n_before == total_count)   # every listed row was fetched
+
+# Compares rows downloaded (before de-duplication) with the total the API
+# reported, so a missing page stops the run.
+stopifnot(n_before == total_count)  
 
 message(sprintf("Downloaded %s publications.", nrow(all_csas)))
 
 #===============================================================================
 # Extract Meeting Titles (all meetings, English and French)
 #===============================================================================
-
+# A publication can come from several meetings. Collapse each one's meeting titles 
+# into a single " | "-separated string, in English or French (field)
 collapse_titles <- function(info, field) {
   map_chr(info, function(x) {
     if (length(x) == 0) return(NA_character_)
@@ -89,7 +94,8 @@ title_fr <- normalize_text(clean_html(all_csas$title$french))
 #===============================================================================
 # Build Publication Database
 #===============================================================================
-
+# One row per publication. search_text is the lowercase text of all titles 
+# (English and French) that match_aliases() searches
 csas_publications <- tibble(
   publication_id     = all_csas$id,
   publication_number = all_csas$publicationNumber,
@@ -103,7 +109,7 @@ csas_publications <- tibble(
     normalize_text(clean_html(meeting_titles_fr)))))
 
 #===============================================================================
-# Load Species Data
+# Load Species Data - Master table from 02
 #===============================================================================
 
 all_species <- readRDS("data_processed/all_species_master.rds")
@@ -111,7 +117,9 @@ all_species <- readRDS("data_processed/all_species_master.rds")
 #===============================================================================
 # Reformat previous names
 #===============================================================================
-# reformat previous common names
+# Previous names are stored as text that may be HTML-escaped (02 escapes them) 
+# or in the form c("a", "b"). These functions turn them into a clean vector of 
+# names. Population-only names such as "X population" are dropped as too generic to match
 extract_previous_names <- function(x){
   if(is.na(x) || x == "" || x == "character(0)"){
     return(character(0))
@@ -151,6 +159,8 @@ extract_previous_scientific_names <- function(x){
   x <- gsub("&lt;", "<", x)
   x <- gsub("&gt;", ">", x)
   if(grepl("^c\\(", x)){
+    # The text is R vector syntax; evaluating it is acceptable only because 
+    # it comes from the registry API, not from user input.
     out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
   } else {
     out <- x
@@ -177,7 +187,9 @@ previous_scientific_aliases <- all_species %>%
 #===============================================================================
 # Build Species Alias Table
 #===============================================================================
-
+# Stacks every name a species is known by (common, COSEWIC, legal, previous) into 
+# one table with its source. alias_source decides the match confidence 
+# (see alias_confidence in 00_helpers.R).
 species_aliases <- bind_rows(
   all_species %>%
     select(species_id = id, species_name = recordName, alias = commonName) %>%
@@ -203,13 +215,14 @@ species_aliases <- bind_rows(
 #===============================================================================
 # Species-Publication Matching
 #===============================================================================
-
+# One row per (publication, alias) hit. Takes a few minutes
 matches <- match_aliases(csas_publications, species_aliases)
 
 #===============================================================================
 # Species-at-Risk Publication Flags
 #===============================================================================
-
+# sar_related marks publications whose titles mention species-at-risk topics, 
+# even if no species name matched. These still get PDF links
 sar_terms <- c("recovery potential", "recovery potential assessment",
                "species at risk", "allowable harm", "science response",
                "critical habitat", "residence description")
@@ -220,7 +233,7 @@ csas_publications <- csas_publications %>%
 #===============================================================================
 # Coverage Summary
 #===============================================================================
-
+# Diagnostic only: matches per species. Not saved or used later
 species_coverage <- all_species %>%
   transmute(species_id = id, species_name = recordName) %>%
   left_join(matches %>%
@@ -230,7 +243,10 @@ species_coverage <- all_species %>%
 #===============================================================================
 # Get the URLS
 #===============================================================================
-
+# The list API doesn't include PDF links, so each publication is fetched 
+# individually. Only matched or SAR-related publications are looked up, and 
+# results are cached in csas_pdf_lookup.rds. Failed lookups are not cached, 
+# so they are retried on the next run
 pdf_candidates <- bind_rows(
   matches %>%
     select(publication_id),
@@ -287,7 +303,7 @@ csas_publications <- csas_publications %>%
 #===============================================================================
 # Export Results
 #===============================================================================
-
+# Saved for 08, which copies them into the app's data.
 write.csv(csas_publications, "data_processed/csas_publications.csv", row.names = FALSE)
 write.csv(matches, "data_processed/csas_species_links.csv", row.names = FALSE)
 

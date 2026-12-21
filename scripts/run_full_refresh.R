@@ -4,20 +4,14 @@
 #
 # Purpose:
 # Executes all data acquisition, processing, publication integration,
-# compliance calculation, image download, and application data preparation
+# image download, and application data preparation
 # scripts required to update the Canadian Species at Risk Explorer.
 #
-# Workflow:
-#   1. Load package dependencies and project settings.
-#   2. Build the species master dataset from Registry sources.
-#   3. Clean and standardize species information.
-#   4. Build CSAS publication datasets and species linkages.
-#   5. Build DFO Science and Canadian Wildlife Service publication datasets
-#      and species linkages.
-#   6. Build species profile datasets.
-#   7. Build the Registry document inventory.
-#   8. Download species images for local application use.
-#   9. Prepare application-ready RDS files for the Shiny application.
+# RUN       From the project root:  source("refresh_data.R")
+#           (or via the biweekly GitHub Actions workflow, refresh.yml)
+# NEEDS     SAR_API_KEY, SAR_ENDPOINT, SAR_DOCUMENT_ENDPOINT (see 00_setup.R)
+# ORDER     Scripts depend on each other's output files, so the order below
+#           matters: 02 needs 01, 08 needs everything before it.
 ################################################################################
 
 message("Starting full data refresh...")

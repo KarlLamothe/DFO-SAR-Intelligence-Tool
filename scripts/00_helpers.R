@@ -1,3 +1,13 @@
+################################################################################
+# 00_helpers.R
+#
+# PURPOSE
+#   Functions shared by the pipeline scripts: HTTP wrappers with retries,
+#   SAR Registry parsers, and the species-name matcher used to link
+#   publications to species.
+################################################################################
+# GET a URL and parse the JSON. Retries (up to 5) on rate-limit/server errors
+# with a capped backoff. `rate` is requests per second (0.5 = one every 2 s).
 http_get_json <- function(url, rate = 2) {
   resp <- httr2::request(url) %>%
     httr2::req_user_agent("DFO SAR Explorer") %>%
@@ -10,7 +20,8 @@ http_get_json <- function(url, rate = 2) {
   jsonlite::fromJSON(httr2::resp_body_string(resp))
 }
 
-# parse attachments
+# SAR Registry attachments arrive as JSON strings. Returns only the most
+# recently published attachment, or NULL if none can be parsed.
 parse_attachment <- function(x){
   if(length(x) == 0){
     return(NULL)
@@ -26,6 +37,7 @@ parse_attachment <- function(x){
   parsed[[which.max(as.Date(dates))]]
 }
 
+# Same as parse_attachment, but keeps all attachments as one table.
 parse_attachments <- function(x){
   if(length(x) == 0){
     return(NULL)}
@@ -41,7 +53,9 @@ parse_attachments <- function(x){
   bind_rows(parsed)
 }
 
-# extract species profile
+# Turns the profile JSON for one species into a one-row table of text fields.
+# Returns a row of NAs if the profile is missing or unparseable, so every
+# species still appears in the output.
 extract_profile <- function(species_id, profile_obj){
   empty <- tibble(
     id                 = species_id,
@@ -74,19 +88,17 @@ extract_profile <- function(species_id, profile_obj){
     else paste(x, collapse = " ")
   }
   
-  tibble(
-    id                 = species_id,
-    description        = field(profile_json$description),
-    population         = field(profile_json$population),
-    habitat            = field(profile_json$habitat),
-    biology            = field(profile_json$biology),
-    threats            = field(profile_json$threats),
-    critical_habitat   = field(profile_json$criticalHabitat),
-    federal_protection = field(profile_json$federalProtection),
-    other_protection   = field(profile_json$otherProtection))
+  tibble(id = species_id, description = field(profile_json$description),
+         population = field(profile_json$population),
+         habitat = field(profile_json$habitat),
+         biology = field(profile_json$biology),
+         threats = field(profile_json$threats),
+         critical_habitat = field(profile_json$criticalHabitat),
+         federal_protection = field(profile_json$federalProtection),
+         other_protection   = field(profile_json$otherProtection))
 }
 
-# clean html
+# Strips HTML tags and entities from registry text and tidies the spacing.
 clean_html <- function(x){
   x %>%
     stringr::str_replace_all("(?i)</?(p|div|li|ul|ol|br|h[1-6]|tr|td)[^>]*>", " ") %>%
@@ -99,11 +111,12 @@ clean_html <- function(x){
     stringr::str_replace_all("([a-z]{3}\\.)([A-Z])", "\\1 \\2")
 }
 
+# GET a URL and return the raw text (used for HTML pages). Same retry rules
+# as http_get_json, throttled to 2 requests per second.
 http_get_text <- function(url) {
   httr2::request(url) %>%
     httr2::req_user_agent("DFO SAR Explorer") %>%
-    httr2::req_retry(
-      max_tries = 5,
+    httr2::req_retry(max_tries = 5,
       is_transient = function(resp) httr2::resp_status(resp) %in% c(429, 500, 502, 503, 504),
       backoff = function(attempt) min(2^attempt, 30))%>%
     httr2::req_throttle(rate = 2) %>%
@@ -123,10 +136,15 @@ alias_confidence <- function(alias_source){
                         "previous_scientific") ~ "High",
     alias_source %in% c("common", "cosewic_common", "legal_common",
                         "previous_common") ~ "Medium",
-    TRUE ~ "Low"
-  )
+    TRUE ~ "Low")
 }
 
+# Finds which species each publication mentions.
+#   pubs:    needs `publication_id` and a lowercase `search_text` column
+#   aliases: species_id, species_name, alias, alias_source (see 04)
+# Each alias is matched as a whole word (optional plural "s"/"es"). Only the
+# characters on either side are checked, so a short name inside a longer one
+# still matches: "Hickorynut" hits text about "Round Hickorynut". Known limit.
 match_aliases <- function(pubs, aliases, min_chars = 4){
   
   aliases <- aliases %>%
@@ -152,6 +170,8 @@ match_aliases <- function(pubs, aliases, min_chars = 4){
   })
 }
 
+# POST a JSON payload and parse the JSON reply. Same retry behaviour as
+# http_get_json.
 http_post_json <- function(url, payload, headers = list(), rate = 2) {
   req <- httr2::request(url) %>%
     httr2::req_user_agent("DFO SAR Explorer") %>%
@@ -165,6 +185,9 @@ http_post_json <- function(url, payload, headers = list(), rate = 2) {
   jsonlite::fromJSON(httr2::resp_body_string(httr2::req_perform(req)))
 }
 
+# Calls fetch() until its result passes is_valid(), waiting longer between
+# tries. Stops with an error after max_tries. Used for pages that sometimes
+# come back empty. (The CWS and Summon scrapers in 04 now handle this inline.)
 fetch_valid_page <- function(fetch, is_valid, label, max_tries = 4) {
   for (k in seq_len(max_tries)) {
     res <- tryCatch(fetch(), error = function(e) NULL)

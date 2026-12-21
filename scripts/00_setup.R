@@ -1,4 +1,21 @@
-# List of packages being used
+################################################################################
+# 00_setup.R
+#
+# PURPOSE
+#   Shared setup for every pipeline script: installs and loads packages,
+#   reads the SAR Registry credentials, and loads the helper functions.
+#   Every numbered script starts with source("scripts/00_setup.R").
+#
+# NEEDS (environment variables)
+#   SAR_API_KEY, SAR_ENDPOINT, SAR_DOCUMENT_ENDPOINT
+#   Locally: set them in ~/.Renviron. On GitHub Actions: repository secrets.
+#   The script stops immediately if any are missing, so a bad run fails early.
+#
+# NOTE
+#   Scripts that don't call the SAR API (03, 04) still need these set, because
+#   this file checks them on every load.
+################################################################################
+# Packages the pipeline uses (installed automatically if missing)
 list.of.packages <- c("tidyverse","rvest","xml2","httr","DBI","RSQLite","readr",
                       "janitor","lubridate","stringr","glue","jsonlite","DT","shiny",
                       "httr2","purrr","dplyr","htmltools","tidyr")
@@ -32,16 +49,16 @@ suppressPackageStartupMessages({
 
 options(scipen=999) # Remove scientific notation
 
-# Obtain an API key from the source website or API provider
+# SAR Registry credentials come from environment variables, never from the code
 api_key           <- trimws(Sys.getenv("SAR_API_KEY"))
 endpoint          <- trimws(Sys.getenv("SAR_ENDPOINT"))
 document_endpoint <- trimws(Sys.getenv("SAR_DOCUMENT_ENDPOINT"))
 
+# Fail early with a readable message if a secret is missing or malformed
 stopifnot(
   "SAR_API_KEY is not set"           = nzchar(api_key),
   "SAR_ENDPOINT is not a valid URL"  = grepl("^https://", endpoint),
   "SAR_DOCUMENT_ENDPOINT is not a valid URL" = grepl("^https://", document_endpoint))
 
-
-
+# Load shared helpers (HTTP wrappers, parsers, alias matching)
 source("scripts/00_helpers.R")
