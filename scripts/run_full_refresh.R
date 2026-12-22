@@ -65,5 +65,3 @@ source("scripts/08_prepare_shiny_data.R")
 source("scripts/09_check_refresh.R")
 
 message("Data refresh complete.")
-message("Data refresh complete.")
-

@@ -142,9 +142,16 @@ alias_confidence <- function(alias_source){
 # Finds which species each publication mentions.
 #   pubs:    needs `publication_id` and a lowercase `search_text` column
 #   aliases: species_id, species_name, alias, alias_source (see 04)
-# Each alias is matched as a whole word (optional plural "s"/"es"). Only the
-# characters on either side are checked, so a short name inside a longer one
-# still matches: "Hickorynut" hits text about "Round Hickorynut". Known limit.
+# Each alias is matched as a whole word (optional plural "s"/"es").
+#
+# A short name can sit inside a longer name that belongs to a different
+# species ("Hickorynut" inside "Round Hickorynut"). Before searching for the
+# short name, the longer names are blanked out of the text, so only text
+# that mentions the short name by itself matches. Two records count as the
+# same species when they share the first two words of a scientific name
+# (e.g. all caribou populations: "rangifer tarandus"); same-species names
+# are not blanked, so species-level linking is unchanged. If either record
+# has no scientific name, nothing is blanked.
 match_aliases <- function(pubs, aliases, min_chars = 4){
   
   aliases <- aliases %>%
@@ -152,11 +159,42 @@ match_aliases <- function(pubs, aliases, min_chars = 4){
     dplyr::filter(nchar(alias_lc) >= min_chars) %>%       # drop tiny aliases like "ide"
     dplyr::distinct(species_id, alias_lc, .keep_all = TRUE)
   
+  # Binomial (genus + species) of each record, used to tell species apart
+  species_keys <- aliases %>%
+    dplyr::filter(alias_source %in% c("cosewic_scientific", "legal_scientific",
+                                      "previous_scientific")) %>%
+    dplyr::mutate(key = stringr::word(alias_lc, 1, 2)) %>%
+    dplyr::distinct(species_id, key)
+  keys_by_record <- split(species_keys$key, species_keys$species_id)
+  
   purrr::map_dfr(seq_len(nrow(aliases)), function(i){
     pattern <- paste0("(?<![[:alnum:]])", regex_escape(aliases$alias_lc[i]),
                       "(s|es)?(?![[:alnum:]])")
-    hits <- pubs %>%
-      dplyr::filter(stringr::str_detect(search_text, pattern))
+    
+    # Longer aliases of other species that contain this alias
+    longer <- which(aliases$species_id != aliases$species_id[i] &
+                      nchar(aliases$alias_lc) > nchar(aliases$alias_lc[i]) &
+                      stringr::str_detect(aliases$alias_lc,
+                                          stringr::fixed(aliases$alias_lc[i])))
+    
+    # Keep only those from a different species (both must have scientific names)
+    my_keys <- keys_by_record[[aliases$species_id[i]]]
+    blocking <- longer[vapply(longer, function(j){
+      their_keys <- keys_by_record[[aliases$species_id[j]]]
+      length(my_keys) > 0 && length(their_keys) > 0 &&
+        length(intersect(my_keys, their_keys)) == 0
+    }, logical(1))]
+    
+    text <- pubs$search_text
+    if(length(blocking) > 0){
+      block_pattern <- paste0("(?<![[:alnum:]])(",
+                              paste(regex_escape(unique(aliases$alias_lc[blocking])),
+                                    collapse = "|"),
+                              ")(s|es)?(?![[:alnum:]])")
+      text <- stringr::str_replace_all(text, block_pattern, " ")
+    }
+    
+    hits <- pubs[stringr::str_detect(text, pattern), ]
     if(nrow(hits) == 0) return(NULL)
     
     hits %>%
@@ -169,7 +207,6 @@ match_aliases <- function(pubs, aliases, min_chars = 4){
       )
   })
 }
-
 # POST a JSON payload and parse the JSON reply. Same retry behaviour as
 # http_get_json.
 http_post_json <- function(url, payload, headers = list(), rate = 2) {
