@@ -22,11 +22,11 @@ source('scripts/00_setup.R')
 #===============================================================================
 # Helper Functions
 #===============================================================================
-# Download a single page of CSAS publications
-# Fetches one page (100 items) of English-language publications
-get_csas_page <- function(page_index) {
+# Downloads one page of English-language publications. size is the number of
+# items per page; the download loop varies it so page boundaries move.
+get_page_size <- function(page_index, size) {
   url <- paste0("https://csas-scas-api.dfo-mpo.gc.ca/api/publication?",
-                "pageIndex=", page_index, "&pageSize=100&language=En")
+                "pageIndex=", page_index, "&pageSize=", size, "&language=En")
   http_get_json(url)$items
 }
 
@@ -42,34 +42,49 @@ normalize_text <- function(x) {
 #===============================================================================
 # Download All CSAS Publications
 #===============================================================================
-# The API reports a page count, but pages are sometimes returned empty or short. 
-# fetch_valid_page() retries until a page is full (the last page may be short). 
-# Duplicates are dropped by id, then the row count is checked against the total the API reports.
+# Pages can come back empty or short; fetch_valid_page() retries those.
+# The paging can also skip or repeat publications, so the whole download is
+# repeated until every unique id the API reports has been collected, using a 
+# different page size each time
 first <- http_get_json(
   "https://csas-scas-api.dfo-mpo.gc.ca/api/publication?pageIndex=0&pageSize=100&language=En")
-page_count  <- first$paginationInfo$pageCount
 total_count <- first$paginationInfo$totalCount
 
 message("Downloading CSAS publications...")
 
-all_csas <- map_dfr(0:(page_count - 1), function(i){
-  Sys.sleep(0.5)
-  expected_full <- i < (page_count - 1)
-  fetch_valid_page(
-    fetch    = function() get_csas_page(page_index = i),
-    is_valid = function(p) is.data.frame(p) && nrow(p) > 0 &&
-      (!expected_full || nrow(p) == 100),
-    label    = sprintf("CSAS page %s/%s", i + 1, page_count))
-})
+# One full pass over every page at a given page size
+download_csas_once <- function(size) {
+  pages <- ceiling(total_count / size)
+  map_dfr(0:(pages - 1), function(i){
+    Sys.sleep(0.5)
+    expected_full <- i < (pages - 1)
+    fetch_valid_page(
+      fetch    = function() get_page_size(i, size),
+      is_valid = function(p) is.data.frame(p) && nrow(p) > 0 &&
+        (!expected_full || nrow(p) == size),
+      label    = sprintf("CSAS page %s/%s (size %s)", i + 1, pages, size))
+  })
+}
 
-n_before <- nrow(all_csas)
-all_csas <- distinct(all_csas, id, .keep_all = TRUE)
-message(sprintf("CSAS: dropped %s duplicate rows returned by the API.",
-                n_before - nrow(all_csas)))
+# The API's paging is unreliable: some publications come back twice and others
+# are skipped, a different set each pass. Repeating the download with a different
+# page size moves the page boundaries, so the union of unique ids across passes
+# converges on the full set. The script stops if any are still missing.
+page_sizes <- c(100, 37, 53, 71, 29, 83)
 
-# Compares rows downloaded (before de-duplication) with the total the API
-# reported, so a missing page stops the run.
-stopifnot(n_before == total_count)  
+all_csas <- NULL
+for (attempt in seq_along(page_sizes)) {
+  all_csas <- bind_rows(all_csas, download_csas_once(page_sizes[attempt])) %>%
+    distinct(id, .keep_all = TRUE)
+  message(sprintf("CSAS attempt %s (page size %s): %s of %s unique publications.",
+                  attempt, page_sizes[attempt], nrow(all_csas), total_count))
+  if (nrow(all_csas) >= total_count) break
+}
+
+if (nrow(all_csas) < total_count) {
+  stop(sprintf("CSAS: only %s unique publications of %s reported after %s attempts.",
+               nrow(all_csas), total_count, attempt))
+}
 
 message(sprintf("Downloaded %s publications.", nrow(all_csas)))
 
@@ -121,7 +136,7 @@ all_species <- readRDS("data_processed/all_species_master.rds")
 # or in the form c("a", "b"). These functions turn them into a clean vector of 
 # names. Population-only names such as "X population" are dropped as too generic to match
 extract_previous_names <- function(x){
-  if(is.na(x) || x == "" || x == "character(0)"){
+  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
     return(character(0))
   }
   # decode html entities
@@ -146,13 +161,14 @@ previous_aliases <- all_species %>%
   mutate(alias_source = "previous_common") %>%
   mutate(alias = normalize_text(alias)) %>%
   filter(!is.na(alias), alias != "") %>%
+  filter(grepl("[[:alpha:]]{3}", alias)) %>%
   # remove generic population-only aliases
   filter(!grepl(" population$| populations$", alias, ignore.case = TRUE)) %>%
   distinct(species_id, alias, .keep_all = TRUE)
 
 # reformat previous scientific names
 extract_previous_scientific_names <- function(x){
-  if(is.na(x) || x == "" || x == "character(0)"){
+  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
     return(character(0))
   }
   # decode encoded HTML entities

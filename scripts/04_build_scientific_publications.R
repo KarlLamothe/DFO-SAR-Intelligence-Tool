@@ -38,7 +38,7 @@ all_species <- readRDS("data_processed/all_species_master.rds")
 
 # reformat previous common names
 extract_previous_names <- function(x){
-  if(is.na(x) || x == "" || x == "character(0)"){
+  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
     return(character(0))
   }
   # decode html entities
@@ -65,13 +65,14 @@ previous_aliases <- all_species %>%
   mutate(alias_source = "previous_common") %>%
   mutate(alias = stringr::str_squish(alias)) %>%
   filter(!is.na(alias), alias != "") %>%
+  filter(grepl("[[:alpha:]]{3}", alias)) %>%
   # remove generic population-only aliases
   filter(!grepl(" population$| populations$", alias, ignore.case = TRUE)) %>%
   distinct(species_id, alias, .keep_all = TRUE)
 
 # reformat previous scientific names
 extract_previous_scientific_names <- function(x){
-  if(is.na(x) || x == "" || x == "character(0)"){
+  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
     return(character(0))
   }
   # decode encoded HTML entities
@@ -101,6 +102,7 @@ previous_scientific_aliases <- all_species %>%
   mutate(alias_source = "previous_scientific") %>%
   mutate(alias = stringr::str_squish(alias)) %>%
   filter(!is.na(alias), alias != "") %>%
+  filter(grepl("[[:alpha:]]{3}", alias)) %>%
   distinct(species_id, alias, .keep_all = TRUE)
 
 #===============================================================================
