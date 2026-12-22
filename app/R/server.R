@@ -315,11 +315,12 @@ server <- function(input, output, session){
       select(planning_document_type, Document, attachment_date) %>%
       rename(`Document Type` = planning_document_type,
              `Publication Date` = attachment_date)
-    datatable( docs,escape = FALSE,rownames = FALSE, options = list(
+    datatable(docs, escape = FALSE, rownames = FALSE, options = list(
+      pageLength = 15, scrollX = TRUE,
       columnDefs = list(
-        list(width = "10%", targets = 0),
+        list(width = "12%", targets = 0),
         list(width = "70%", targets = 1),
-        list(width = "20%", targets = 2))))
+        list(width = "18%", targets = 2))))
   })
   
   output$documents_species_banner <- renderUI({
@@ -386,8 +387,7 @@ server <- function(input, output, session){
                  columnDefs = list(
                    list(width = "120px", targets = 0),  # Source
                    list(width = "180px", targets = 1),  # Series
-                   list(width = "70px", targets = 2)   # Year
-                 )))
+                   list(width = "70px", targets = 2)))) #year
   
   output$science_species_banner <- renderUI({
     sp <- selected_species_science()
@@ -408,6 +408,12 @@ server <- function(input, output, session){
     paste(nrow(species_science_docs()), "publications found")
   })
   
+  output$documents_count <- renderText({
+    n <- species_documents %>%
+      filter(record_name == input$record_docs, !is.na(planning_document_type)) %>%
+      nrow()
+    paste(n, "documents found")
+  })
   ##############################################################################
   # PROVINCE SUMMARY OUTPUTS
   ##############################################################################
@@ -437,12 +443,15 @@ server <- function(input, output, session){
     province_species() %>%
       mutate(listing_status = factor(listing_status,levels = listing_status_levels)) %>%
       select(common_name, record_name, sara_status, listing_status) %>%
+      mutate(sara_status = vapply(as.character(sara_status),
+                                  function(x) as.character(status_badge(x)),
+                                  character(1))) %>%
       rename(`Common Name` = common_name,
              `Designatable Unit` = record_name,
              `SARA Status` = sara_status,
              `Listing Status` = listing_status) %>%
       arrange(`Common Name`) %>%
-      datatable(rownames = FALSE,options = list( pageLength = 10))
+      datatable(rownames = FALSE,options = list( pageLength = 15, scrollx = TRUE),  escape = FALSE)
   })
   
   output$province_cards <- renderUI({
@@ -459,10 +468,11 @@ server <- function(input, output, session){
     n_special_concern <- dat %>%
       filter(sara_status == "Special Concern") %>%
       nrow()
-    fluidRow(column(3,summary_card(n_extirpated, "Extirpated","#e2d9f3", "#d1c4e9")),
-             column(3,summary_card(n_endangered, "Endangered","#f8d7da", "#f5c2c7")),
-             column(3,summary_card(n_threatened, "Threatened","#fff3cd", "#ffecb5")),
-             column(3, summary_card(n_special_concern,"Special Concern", "#d1ecf1","#bee5eb")))
+    fluidRow(
+      column(3, summary_card(n_extirpated,      "Extirpated",      "#7e57c2")),
+      column(3, summary_card(n_endangered,      "Endangered",      "#dc3545")),
+      column(3, summary_card(n_threatened,      "Threatened",      "#e0a800")),
+      column(3, summary_card(n_special_concern, "Special Concern", "#17a2b8")))
   })
   
   ################################################################################

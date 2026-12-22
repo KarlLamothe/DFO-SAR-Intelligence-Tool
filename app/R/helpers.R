@@ -4,18 +4,11 @@ panel_style <- "
   border: 1px solid #dee2e6;
   border-radius: 6px;
 "
-summary_card <- function(value, label, bg, border){
-  div(style = paste0(
-    "background:", bg, ";
-       border:1px solid ", border, ";
-       border-radius:10px;
-       padding:15px;
-       text-align:center;
-       min-height:120px;
-       height:120px;
-       box-shadow:0 1px 3px rgba(0,0,0,0.08);"),
-    h2(style = "margin:0;", value),
-    p(style = "margin-top:5px; margin-bottom:0; font-size:16px;", label))
+summary_card <- function(value, label, accent){
+  div(class = "stat-card",
+      style = paste0("border-top-color:", accent, ";"),
+      div(class = "stat-number", style = paste0("color:", accent, ";"), value),
+      div(class = "stat-label", label))
 }
 
 ################################################################################

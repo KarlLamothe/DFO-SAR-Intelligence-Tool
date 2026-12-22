@@ -157,15 +157,16 @@ border-radius: 8px;}
   margin-top: 4px;
 }
 .start-card {
-  background: white;
-  border: 1px solid #dee2e6;
-  border-radius: 10px;
-  padding: 16px;
-  height: calc(100% - 15px);
-  margin-bottom: 15px;
+  background: transparent;
+  border: none;
+  border-left: 3px solid #c9d6ea;
+  border-radius: 0;
+  padding: 4px 14px;
+  height: auto;
+  margin-bottom: 18px;
 }
 .start-card h5 {
-  color: #2c5aa0;
+  color: #212529;
   font-weight: 600;
 }
 .start-card p {
@@ -176,10 +177,6 @@ border-radius: 8px;}
 .dashboard-wrap {
   max-width: 1200px;
   margin: 0 auto;
-}
-.start-card:hover, .stat-card:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
-  transition: box-shadow 0.2s;
 }
 .app-footer {
   color: #6c757d;
@@ -193,4 +190,29 @@ border-radius: 8px;}
 }
 .content-card .card-title {
   margin-bottom: 10px;
+}
+table.dataTable a {
+  text-decoration: none;
+  color: #2c5aa0;
+}
+table.dataTable a:hover {
+  text-decoration: underline;
+}
+table.dataTable .badge {
+  border-radius: 12px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+table.dataTable td {
+  vertical-align: middle;
+}
+.result-count {
+  display: inline-block;
+  background: #eef4ff;
+  color: #2c5aa0;
+  border-radius: 12px;
+  padding: 3px 12px;
+  font-size: 13px;
+  font-weight: 600;
 }
