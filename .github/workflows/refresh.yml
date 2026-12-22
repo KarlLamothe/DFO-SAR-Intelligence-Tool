@@ -1,4 +1,4 @@
-name: Monthly data refresh
+name: Biweekly data refresh
 
 on:
   schedule:

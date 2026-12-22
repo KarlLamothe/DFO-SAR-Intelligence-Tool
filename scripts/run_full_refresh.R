@@ -11,7 +11,8 @@
 #           (or via the biweekly GitHub Actions workflow, refresh.yml)
 # NEEDS     SAR_API_KEY, SAR_ENDPOINT, SAR_DOCUMENT_ENDPOINT (see 00_setup.R)
 # ORDER     Scripts depend on each other's output files, so the order below
-#           matters: 02 needs 01, 08 needs everything before it.
+#           matters: 02 needs 01, 08 needs everything before it. 09 checks the 
+#           output of 08
 ################################################################################
 
 message("Starting full data refresh...")
@@ -57,4 +58,12 @@ source("scripts/07_download_images.R")
 ################################################################################
 source("scripts/08_prepare_shiny_data.R")
 
+################################################################################
+# CHECK THE REFRESH
+# Stops the run if any dataset shrank sharply, so bad data isn't committed
+################################################################################
+source("scripts/09_check_refresh.R")
+
 message("Data refresh complete.")
+message("Data refresh complete.")
+
