@@ -32,29 +32,6 @@ all_species <- readRDS("data_processed/all_species_master.rds")
 #===============================================================================
 # Reformat previous names
 #===============================================================================
-# Old and alternate names are stored in the registry as HTML-escaped text or
-# as an R-style c("a","b") string. These helpers turn each cell into a plain
-# character vector so every old name can be used as a search alias.
-
-# reformat previous common names
-extract_previous_names <- function(x){
-  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
-    return(character(0))
-  }
-  # decode html entities
-  x <- gsub("&lt;", "<", x)
-  x <- gsub("&gt;", ">", x)
-  # remove html tags
-  x <- gsub("<[^>]+>", "", x)
-  # handle c("a","b","c") format
-  if(grepl("^c\\(", x)){
-    out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
-    out <- gsub('\\"', "", out)
-    return(trimws(out))
-  }
-  trimws(x)
-}
-
 # One row per (species, old common name). Population-only names ("... population")
 # are dropped because they match far too many unrelated titles.
 previous_aliases <- all_species %>%
@@ -69,27 +46,6 @@ previous_aliases <- all_species %>%
   # remove generic population-only aliases
   filter(!grepl(" population$| populations$", alias, ignore.case = TRUE)) %>%
   distinct(species_id, alias, .keep_all = TRUE)
-
-# reformat previous scientific names
-extract_previous_scientific_names <- function(x){
-  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
-    return(character(0))
-  }
-  # decode encoded HTML entities
-  x <- gsub("&lt;", "<", x)
-  x <- gsub("&gt;", ">", x)
-  if(grepl("^c\\(", x)){
-    out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
-  } else {
-    out <- x
-  }
-  # remove html tags
-  out <- gsub("<[^>]+>", "", out)
-  # remove escaped quotes
-  out <- gsub('\\"', "", out)
-  out <- trimws(out)
-  out
-}
 
 # Same idea for old Latin names. Taxonomic revisions mean reports often use a
 # former name, so these are important for older literature.

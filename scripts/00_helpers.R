@@ -234,3 +234,47 @@ fetch_valid_page <- function(fetch, is_valid, label, max_tries = 4) {
   }
   stop(sprintf("[%s] still invalid after %s tries.", label, max_tries))
 }
+
+# Previous names are stored as text that may be HTML-escaped (02 escapes them) 
+# or in the form c("a", "b"). These functions turn them into a clean vector of 
+# names. Population-only names such as "X population" are dropped as too generic to match
+extract_previous_names <- function(x){
+  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
+    return(character(0))
+  }
+  # decode html entities
+  x <- gsub("&lt;", "<", x)
+  x <- gsub("&gt;", ">", x)
+  # remove html tags
+  x <- gsub("<[^>]+>", "", x)
+  # handle c("a","b","c") format
+  if(grepl("^c\\(", x)){
+    out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
+    out <- gsub('\\"', "", out)
+    return(trimws(out))
+  }
+  trimws(x)
+}
+
+# reformat previous scientific names
+extract_previous_scientific_names <- function(x){
+  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
+    return(character(0))
+  }
+  # decode encoded HTML entities
+  x <- gsub("&lt;", "<", x)
+  x <- gsub("&gt;", ">", x)
+  if(grepl("^c\\(", x)){
+    # The text is R vector syntax; evaluating it is acceptable only because 
+    # it comes from the registry API, not from user input.
+    out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
+  } else {
+    out <- x
+  }
+  # remove html tags
+  out <- gsub("<[^>]+>", "", out)
+  # remove escaped quotes
+  out <- gsub('\\"', "", out)
+  out <- trimws(out)
+  out
+}

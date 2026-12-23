@@ -132,27 +132,6 @@ all_species <- readRDS("data_processed/all_species_master.rds")
 #===============================================================================
 # Reformat previous names
 #===============================================================================
-# Previous names are stored as text that may be HTML-escaped (02 escapes them) 
-# or in the form c("a", "b"). These functions turn them into a clean vector of 
-# names. Population-only names such as "X population" are dropped as too generic to match
-extract_previous_names <- function(x){
-  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
-    return(character(0))
-  }
-  # decode html entities
-  x <- gsub("&lt;", "<", x)
-  x <- gsub("&gt;", ">", x)
-  # remove html tags
-  x <- gsub("<[^>]+>", "", x)
-  # handle c("a","b","c") format
-  if(grepl("^c\\(", x)){
-    out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
-    out <- gsub('\\"', "", out)
-    return(trimws(out))
-  }
-  trimws(x)
-}
-
 previous_aliases <- all_species %>%
   select(species_id = id, species_name = recordName, previous_common_name) %>%
   rowwise() %>%
@@ -165,29 +144,6 @@ previous_aliases <- all_species %>%
   # remove generic population-only aliases
   filter(!grepl(" population$| populations$", alias, ignore.case = TRUE)) %>%
   distinct(species_id, alias, .keep_all = TRUE)
-
-# reformat previous scientific names
-extract_previous_scientific_names <- function(x){
-  if(is.na(x) || x == "" || grepl("^(character|list)\\(0?\\)$", x)){
-    return(character(0))
-  }
-  # decode encoded HTML entities
-  x <- gsub("&lt;", "<", x)
-  x <- gsub("&gt;", ">", x)
-  if(grepl("^c\\(", x)){
-    # The text is R vector syntax; evaluating it is acceptable only because 
-    # it comes from the registry API, not from user input.
-    out <- tryCatch(eval(parse(text = x)), error = function(e) character(0))
-  } else {
-    out <- x
-  }
-  # remove html tags
-  out <- gsub("<[^>]+>", "", out)
-  # remove escaped quotes
-  out <- gsub('\\"', "", out)
-  out <- trimws(out)
-  out
-}
 
 previous_scientific_aliases <- all_species %>%
   select(species_id = id, species_name = recordName, previous_scientific_name) %>%
