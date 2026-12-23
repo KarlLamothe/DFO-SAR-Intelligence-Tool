@@ -50,6 +50,11 @@ comparison <- current %>%
 
 print(comparison)
 
+stale <- if (file.exists("data_processed/stale_series.txt"))
+  readLines("data_processed/stale_series.txt", warn = FALSE) else character(0)
+if (length(stale) > 0)
+  message("WARNING: reused last run's rows for: ", paste(stale, collapse = ", "))
+
 # On GitHub Actions, show the comparison table on the run's summary page
 summary_file <- Sys.getenv("GITHUB_STEP_SUMMARY")
 if (nzchar(summary_file)) {

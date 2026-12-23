@@ -217,14 +217,44 @@ get_cws_series <- function(series_id, series_name){
   dplyr::mutate(out, publication_series = series_name)
 }
 
+get_cws_series_safe <- function(series_id, series_name){
+  tryCatch(get_cws_series(series_id, series_name), error = function(e){
+    old_rows <- if (is.null(previous_publications)) NULL else
+      previous_publications %>%
+      dplyr::filter(publication_series == series_name) %>%
+      dplyr::select(publication_id, title, publication_series)
+    
+    if (is.null(old_rows) || nrow(old_rows) == 0) stop(e)   # nothing to fall back on
+    
+    warning(sprintf("[CWS %s] scrape failed (%s); keeping %s rows from the last run.",
+                    series_name, conditionMessage(e), nrow(old_rows)),
+            call. = FALSE)
+    stale_series <<- c(stale_series, series_name)
+    old_rows
+  })
+}
+
+# Last run's catalogue rows, used as a fallback if a series can't be fetched
+# (e.g. publications.gc.ca blocking the GitHub runner).
+previous_publications <- if (file.exists("data_processed/all_science_publications.rds")) {
+  readRDS("data_processed/all_science_publications.rds")
+} else NULL
+
+stale_series <- character(0)
+
 #===============================================================================
 # scrape
 #===============================================================================
 # Slow step (~5,000 records, 10 per page). Don't re-run it while testing the
 # steps below; keep `cws_publications` in the session.
 cws_publications <- map2_dfr(cws_series$series_id, cws_series$series_name,
-                             get_cws_series)
+                             get_cws_series_safe)
 count(cws_publications, publication_series)
+
+if (length(stale_series) > 0) {
+  message("STALE (reused from last run): ", paste(stale_series, collapse = ", "))
+}
+writeLines(stale_series, "data_processed/stale_series.txt")
 
 # search_text is what match_aliases() searches. publication_url points at the
 # catalogue page (no PDF link is available from this source).
