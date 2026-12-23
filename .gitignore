@@ -7,3 +7,4 @@ docs/
 scripts/archive/
 app/data/science_species_links.csv
 docs/project_roadmap.mdtmp_before/ 
+data_processed/*.csv
