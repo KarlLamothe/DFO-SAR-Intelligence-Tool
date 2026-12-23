@@ -6,6 +6,7 @@
 docs/
 scripts/archive/
 app/data/science_species_links.csv
-docs/project_roadmap.mdtmp_before/ 
+docs/project_roadmap.md
+tmp_before/ 
 data_processed/*.csv
 data_processed/stale_series.txt

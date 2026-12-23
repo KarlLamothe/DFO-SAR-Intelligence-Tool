@@ -42,6 +42,10 @@ jobs:
             any::readr
             any::htmltools
             any::stringi
+            any::testthat
+
+      - name: Run tests
+        run: Rscript -e 'testthat::test_dir("tests")'
 
       - name: Refresh data
         run: Rscript refresh_data.R
@@ -52,4 +56,5 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add app/data app/www/images data_processed/csas_pdf_lookup.rds
           git diff --cached --quiet || git commit -m "Automated data refresh"
+          git pull --rebase origin master
           git push
